@@ -7,6 +7,9 @@ use Psr\Cache\CacheItemPoolInterface;
 
 class CacheManager
 {
+    private const KEY_PREFIX = 'lle_config_cache';
+    private const KEY_SEPARATOR = '_';
+
     public function __construct(
         protected CacheItemPoolInterface $cache,
     ) {
@@ -67,25 +70,18 @@ class CacheManager
         return null;
     }
 
+    /**
+     * Each part is URL-encoded: a group or a label may contain characters a PSR-6 key reserves
+     * ({}()/\@:), such as "from (0 - 23)", which Symfony < 8.1 refuses. Encoding keeps the key
+     * readable and two distinct labels of a group never share a key.
+     */
     public function generateCacheKey(string $group, string $label, string $valueType, ?int $tenantId = null): string
     {
+        $parts = [self::KEY_PREFIX, $group, $label, $valueType];
         if ($tenantId) {
-            $cacheKey = sprintf(
-                'lle_config_cache_%s_%s_%s_%s',
-                $group,
-                $label,
-                $valueType,
-                $tenantId,
-            );
-        } else {
-            $cacheKey = sprintf(
-                'lle_config_cache_%s_%s_%s',
-                $group,
-                $label,
-                $valueType,
-            );
+            $parts[] = (string) $tenantId;
         }
 
-        return $cacheKey;
+        return implode(self::KEY_SEPARATOR, array_map(rawurlencode(...), $parts));
     }
 }
