@@ -91,6 +91,31 @@ class ConfigDatasource extends AbstractDoctrineDatasource
     }
 
     /**
+     * Same rights as an in-place edit: a configuration of a group the user cannot see is "not found", one they can
+     * only read (or a Password without the SECRET role) is refused. The cache entry goes with the row, otherwise the
+     * deleted value would still be served by the repository.
+     */
+    public function delete($id): bool
+    {
+        /** @var ConfigInterface|null $config */
+        $config = $this->get($id);
+        if ($config === null) {
+            return false;
+        }
+
+        if (!$this->accessChecker->canEditValue($config)) {
+            throw new AccessDeniedException(self::ACCESS_DENIED_MESSAGE);
+        }
+
+        $deleted = parent::delete($id);
+        if ($deleted) {
+            $this->cache->delete($config);
+        }
+
+        return $deleted;
+    }
+
+    /**
      * @param ConfigInterface $resource
      */
     public function save(object $resource): bool

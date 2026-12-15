@@ -207,6 +207,72 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     /**
      * The entity is reloaded (a later flush() of the request must not write the refused change) and the database is unchanged.
      */
+    public function testAConfigIsDeletedWithEditRoleAndLeavesTheCache(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+        $this->cacheManager->set($this->login);
+        self::assertSame(self::ORIGINAL_VALUE, $this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+
+        self::assertTrue($datasource->delete((int) $this->login->getId()));
+
+        self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertNull($this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+    }
+
+    public function testDeleteIsRefusedWithoutEditRole(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_PAYMENT]));
+        $this->cacheManager->set($this->login);
+
+        try {
+            $datasource->delete((int) $this->login->getId());
+            self::fail('A group that is only readable must not be deletable.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(self::ORIGINAL_VALUE, $this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+    }
+
+    public function testASecretIsNotDeletedWithoutSecretRole(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+
+        try {
+            $datasource->delete((int) $this->password->getId());
+            self::fail('A Password needs the SECRET role to be deleted.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_PASSWORD));
+    }
+
+    public function testAHiddenGroupCannotBeDeleted(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+
+        self::assertFalse($datasource->delete((int) $this->sender->getId()));
+
+        self::assertSame(1, $this->countStored(self::GROUP_MAIL, self::LABEL_SENDER));
+    }
+
+    public function testAnyConfigCanBeDeletedWhenGroupRolesAreDisabled(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(false, []));
+
+        self::assertTrue($datasource->delete((int) $this->password->getId()));
+
+        self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_PASSWORD));
+    }
+
+    private function countStored(string $group, string $label): int
+    {
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM ' . self::CONFIG_TABLE . ' WHERE "group" = ? AND label = ?',
+            [$group, $label],
+        );
+    }
+
     private function assertNothingWritten(Config $config, string $group, string $label): void
     {
         self::assertSame(self::ORIGINAL_VALUE, $config->getValueString());

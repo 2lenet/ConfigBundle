@@ -53,6 +53,19 @@ class CacheManager
         }
     }
 
+    /**
+     * A deleted configuration must not be served from the cache any longer.
+     */
+    public function delete(ConfigInterface $config): void
+    {
+        $this->cache->deleteItem($this->generateCacheKey(
+            (string) $config->getGroup(),
+            (string) $config->getLabel(),
+            (string) $config->getValueType(),
+            $config->getTenantId(),
+        ));
+    }
+
     public function get(string $group, string $label, string $valueType, ?int $tenantId = null): int|string|bool|null|float
     {
         $cacheKey = $this->generateCacheKey(

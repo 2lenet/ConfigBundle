@@ -314,6 +314,8 @@ Rules:
   With `SECRET` and `SHOW` it is revealed on click, in read only. Editing it requires `EDIT` **and** `SECRET`.
 - A group without any role is not listed, and its configurations answer "not found" on a direct URL. The in-place
   edit of such a configuration answers 400 (bad request), not 403: the existence of the configuration is not revealed.
+- Deleting a configuration (`POST /config/delete/{id}`, with `ROLE_CONFIG_DELETE`) needs the same rights as editing its value
+  (`EDIT`, plus `SECRET` for a Password); its cache entry is removed with it.
 - Writes are checked on the server too: only the value field of the configuration type can change, with the rights
   above. A refused change is not saved: a configuration cannot be moved to another group, a Password cannot be turned
   into another type, and no other field of the entity can be written from the screen.
