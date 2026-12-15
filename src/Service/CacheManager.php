@@ -71,17 +71,17 @@ class CacheManager
     }
 
     /**
-     * Each part is URL-encoded: a group or a label may contain characters a PSR-6 key reserves
-     * ({}()/\@:), such as "from (0 - 23)", which Symfony < 8.1 refuses. Encoding keeps the key
-     * readable and two distinct labels of a group never share a key.
+     * The key is a hash of the (group, label, type, tenant) tuple: a group or a label may contain any character,
+     * including the ones a PSR-6 key reserves ({}()/\@:) and the separator itself, and two distinct tuples never
+     * share a key ("A_B"/"C" and "A"/"B_C" would with a plain join).
      */
     public function generateCacheKey(string $group, string $label, string $valueType, ?int $tenantId = null): string
     {
-        $parts = [self::KEY_PREFIX, $group, $label, $valueType];
+        $parts = [$group, $label, $valueType];
         if ($tenantId) {
-            $parts[] = (string) $tenantId;
+            $parts[] = $tenantId;
         }
 
-        return implode(self::KEY_SEPARATOR, array_map(rawurlencode(...), $parts));
+        return self::KEY_PREFIX . self::KEY_SEPARATOR . hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));
     }
 }
