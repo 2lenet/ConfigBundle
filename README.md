@@ -183,9 +183,10 @@ The bundle offers support for configuration in the following formats:
 | `Float`    | `ConfigInterface::FLOAT`      | `valueFloat`   | Decimal number.                                                                |
 | `Password` | `ConfigInterface::PASSWORD`   | `valueString`  | Secret: masked on the screen. See [group roles](#restrict-access-by-group-roles). |
 
-A `Password` is stored like a `String` (it is **not encrypted** in the database). The difference is on the screen: the value is
-masked, never sent to the browser without the SECRET role of its group (when the `group_roles` option is enabled)
-and it is edited in a `password` input.
+A `Password` is stored like a `String` (it is **not encrypted** in the database), but it is **never written to the
+cache pool**: the other values stay cached, `getPassword()` reads the database on each call. The difference is also on
+the screen: the value is masked, never sent to the browser without the SECRET role of its group (when the `group_roles`
+option is enabled) and it is edited in a `password` input.
 
 ### Available methods
 

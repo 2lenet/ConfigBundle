@@ -15,8 +15,18 @@ class CacheManager
     ) {
     }
 
+    /**
+     * A Password is never written to the cache pool (shared Redis, files of var/cache, backups…): it is read from the
+     * database each time. An entry left by an older version is removed.
+     */
     public function set(ConfigInterface $config): void
     {
+        if ($config->getValueType() === ConfigInterface::PASSWORD) {
+            $this->delete($config);
+
+            return;
+        }
+
         $cacheKey = $this->generateCacheKey(
             (string) $config->getGroup(),
             (string) $config->getLabel(),
@@ -37,7 +47,6 @@ class CacheManager
                 $value = $config->getValueText();
                 break;
             case ConfigInterface::STRING:
-            case ConfigInterface::PASSWORD:
                 $value = $config->getValueString();
                 break;
             case ConfigInterface::FLOAT:
@@ -68,6 +77,10 @@ class CacheManager
 
     public function get(string $group, string $label, string $valueType, ?int $tenantId = null): int|string|bool|null|float
     {
+        if ($valueType === ConfigInterface::PASSWORD) {
+            return null;
+        }
+
         $cacheKey = $this->generateCacheKey(
             $group,
             $label,

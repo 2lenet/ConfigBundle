@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Lle\ConfigBundle\Tests\Repository;
 
 use Lle\ConfigBundle\Contracts\ConfigInterface;
+use Lle\ConfigBundle\Service\CacheManager;
 use Lle\ConfigBundle\Tests\Fixtures\Config;
 use Lle\ConfigBundle\Tests\Support\DoctrineTestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 /**
- * A password is cached like any other value: the second reading does not query the database.
+ * A password is never written to the cache pool: every reading goes to the database.
  */
 class PasswordCacheTest extends DoctrineTestCase
 {
@@ -17,7 +19,7 @@ class PasswordCacheTest extends DoctrineTestCase
     private const LABEL = 'password';
     private const STORED_PASSWORD = 'first-secret';
 
-    public function testSecondReadingOfAPasswordComesFromTheCache(): void
+    public function testAPasswordIsReadFromTheDatabaseEachTime(): void
     {
         $this->saveConfig(
             Config::create(self::GROUP, self::LABEL)->setValueType(ConfigInterface::PASSWORD)->setValueString(self::STORED_PASSWORD),
@@ -27,10 +29,35 @@ class PasswordCacheTest extends DoctrineTestCase
         self::assertSame(self::STORED_PASSWORD, $this->repository->getPassword(self::GROUP, self::LABEL, ''));
         $this->changeStoredPassword('changed-in-database');
 
-        self::assertSame(self::STORED_PASSWORD, $this->repository->getPassword(self::GROUP, self::LABEL, ''));
+        self::assertSame('changed-in-database', $this->repository->getPassword(self::GROUP, self::LABEL, ''));
     }
 
-    public function testWritingAPasswordRefreshesTheCache(): void
+    public function testNothingOfAPasswordReachesTheCachePool(): void
+    {
+        $pool = new ArrayAdapter();
+        $cacheManager = new CacheManager($pool);
+        $config = Config::create(self::GROUP, self::LABEL)->setValueType(ConfigInterface::PASSWORD)->setValueString(self::STORED_PASSWORD);
+
+        $cacheManager->set($config);
+
+        $key = $cacheManager->generateCacheKey(self::GROUP, self::LABEL, ConfigInterface::PASSWORD);
+        self::assertFalse($pool->hasItem($key));
+        self::assertNull($cacheManager->get(self::GROUP, self::LABEL, ConfigInterface::PASSWORD));
+    }
+
+    public function testAnEntryLeftByAnOlderVersionIsRemoved(): void
+    {
+        $pool = new ArrayAdapter();
+        $cacheManager = new CacheManager($pool);
+        $key = $cacheManager->generateCacheKey(self::GROUP, self::LABEL, ConfigInterface::PASSWORD);
+        $pool->save($pool->getItem($key)->set(self::STORED_PASSWORD));
+
+        $cacheManager->set(Config::create(self::GROUP, self::LABEL)->setValueType(ConfigInterface::PASSWORD)->setValueString('x'));
+
+        self::assertFalse($pool->hasItem($key));
+    }
+
+    public function testAWrittenPasswordIsReadBack(): void
     {
         $this->repository->getPassword(self::GROUP, self::LABEL, self::STORED_PASSWORD);
 

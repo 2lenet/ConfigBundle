@@ -83,3 +83,12 @@ Nothing changes with `using_tenant: false`.
 
 New protected methods of `ConfigDatasource`: `isUsingTenant()`, `getCurrentTenantId()`, `belongsToCurrentTenant()`.
 If you override `buildQueryBuilder()`, call the parent one.
+
+### 5. Passwords are no longer in the cache (S3)
+
+A `Password` is no longer written to the cache pool (`cache.app`: files of `var/`, a shared Redis…).
+`CacheManager::set()` ignores it (and removes an entry left by an older version), `CacheManager::get()` returns `null`
+for it: `getPassword()` reads the database on each call. Clear the pool once (step 1) so that the entries written by
+1.6 disappear: they hold the secrets in clear.
+
+Nothing else changes for the passwords (storage, screen, edit field).
