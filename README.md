@@ -271,6 +271,9 @@ With the `using_tenant` option, the screen only reaches the global configuration
 creates the line of the current tenant; deleting a line of the tenant brings back the global value. A global line is
 only deleted without a tenant.
 
+The configurations are created by your code (`init*()`, `get*()`, warm-up): the inherited Crudit pages `/config/new` and
+`/config/edit/{id}` answer 404. Only the value is edited, in place on the list.
+
 The list displays up to 500 configurations on one page. Beyond that, the group sidebar only lists the groups of the
 current page.
 

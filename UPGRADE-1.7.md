@@ -20,7 +20,7 @@ in the cache pool until it is cleared. To remove them:
 bin/console cache:pool:clear cache.app
 ```
 
-or call `/config/refresh-cache`, which only rewrites the entries of the existing configurations.
+or use the cache refresh (see item 7), which only rewrites the entries of the existing configurations.
 
 `CacheManager::generateCacheKey()` keeps its signature. If you build the key yourself, for example to clear one entry,
 call this method instead of rebuilding the string.
@@ -92,3 +92,34 @@ for it: `getPassword()` reads the database on each call. Clear the pool once (st
 1.6 disappear: they hold the secrets in clear.
 
 Nothing else changes for the passwords (storage, screen, edit field).
+
+### 6. The pages `new` and `edit` answer 404 (L5)
+
+`/config/new` and `/config/edit/{id}` were inherited from Crudit with no field to show (`getFields()` is empty for
+them): posting the creation form inserted an empty row (SQL error, or a row without group). Both routes keep their
+names and now answer 404. The value is still edited in place on the list (`/config/editdata/{id}`), nothing else
+changes.
+
+If one of your screens links to one of these two routes, remove the link. If you override `ConfigController`, keep
+the two methods.
+
+### 7. `/config/refresh-cache` is a POST with a CSRF token (L6)
+
+The route was a GET that rewrote the whole cache with no token: any page could trigger it with a link or an image.
+It now accepts **POST only** and checks the CSRF token of Crudit (`_token` field, `csrf_token('crudit')`); with a bad
+or expired token the user is sent back with the usual Crudit message. `ROLE_CONFIG_REFRESH_CACHE` is still required.
+
+Replace every link to it by a form:
+
+```twig
+<form method="post" action="{{ path('lle_config_crudit_config_refreshcache') }}">
+    <input type="hidden" name="_token" value="{{ csrf_token('crudit') }}">
+    <button type="submit" class="btn btn-secondary">{{ 'Refresh the cache'|trans }}</button>
+</form>
+```
+
+Search your menus and templates for the old link:
+
+```bash
+grep -rn "refresh-cache\|refreshcache" templates/ src/ config/
+```

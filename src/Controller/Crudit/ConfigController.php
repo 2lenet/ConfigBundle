@@ -10,7 +10,9 @@ use Lle\ConfigBundle\Crudit\Config\ConfigCrudConfig;
 use Lle\ConfigBundle\Service\CacheManager;
 use Lle\CruditBundle\Controller\AbstractCrudController;
 use Lle\CruditBundle\Controller\TraitCrudController;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
 #[Route('/config')]
@@ -26,10 +28,35 @@ class ConfigController extends AbstractCrudController
         $this->config = $config;
     }
 
-    #[Route('/refresh-cache')]
-    public function refreshCache(): Response
+    /**
+     * The configurations are created by the code (init*(), get*()) and only their value is edited, in place on the
+     * list (editdata). The inherited creation and edit pages have no field to show (getFields() is empty for them): a
+     * posted form would create an empty row. The routes stay (same names) and answer 404.
+     */
+    #[Route('/new')]
+    public function new(Request $request): Response
+    {
+        throw new NotFoundHttpException();
+    }
+
+    #[Route('/edit/{id}')]
+    public function edit(Request $request, $id): Response
+    {
+        throw new NotFoundHttpException();
+    }
+
+    /**
+     * POST with the CSRF token of Crudit (`csrf_token('crudit')` in the `_token` field), like the other actions that
+     * write: a link or an image on another site cannot trigger it.
+     */
+    #[Route('/refresh-cache', methods: ['POST'])]
+    public function refreshCache(Request $request): Response
     {
         $this->denyAccessUnlessGranted('ROLE_CONFIG_REFRESH_CACHE');
+
+        if (!$this->isCsrfValid($request)) {
+            return $this->redirectInvalidCsrf($request);
+        }
 
         $configs = $this->em->getRepository(ConfigInterface::class)
             ->findAll();
