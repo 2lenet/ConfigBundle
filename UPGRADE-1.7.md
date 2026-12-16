@@ -62,3 +62,24 @@ composer require "2lenet/crudit-bundle:^1.24.2" "2lenet/config-bundle:^1.7"
 
 Read the `UPGRADE-1.23.md` and `UPGRADE-1.24.md` files of Crudit first: they ask for new roles and change some
 behaviours of your own screens.
+
+### 4. Multi-tenant: the screen only reaches its own tenant (S4)
+
+Only with `using_tenant: true`. The configuration screen listed, counted and loaded the lines of **every** tenant, and
+a global line was hidden as soon as any tenant overrode it. It now filters on the current tenant, given by
+`tenant_service` (`getTenantId()`):
+
+- the list, the count and the autocomplete contain the global lines (no tenant) and the lines of the current tenant;
+  a global line is hidden only by an override of the **current** tenant;
+- a direct URL (`show`, `editdata`, `delete`) on a line of another tenant answers "not found";
+- editing a global line still creates the line of the current tenant, the global one is left untouched;
+- deleting a line of the tenant brings back the global value (the global line is untouched). A global line can only be
+  deleted without a tenant (`getTenantId()` returns `null`), with or without the `using_tenant` option.
+
+Without `tenant_service`, the current tenant is `null`: only the global lines are reachable.
+
+If your project already filters the table with a Doctrine SQL filter on `tenantId`, keep it: both work together.
+Nothing changes with `using_tenant: false`.
+
+New protected methods of `ConfigDatasource`: `isUsingTenant()`, `getCurrentTenantId()`, `belongsToCurrentTenant()`.
+If you override `buildQueryBuilder()`, call the parent one.

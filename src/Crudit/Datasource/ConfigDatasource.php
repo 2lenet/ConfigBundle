@@ -11,6 +11,7 @@ use Lle\ConfigBundle\Security\ConfigAccessChecker;
 use Lle\ConfigBundle\Service\ValueFieldResolver;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Datasource\DatasourceParams;
+use Doctrine\ORM\QueryBuilder;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\ConfigBundle\Service\CacheManager;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
@@ -47,11 +48,34 @@ class ConfigDatasource extends AbstractDoctrineDatasource
     {
         /** @var ConfigInterface|null $config */
         $config = parent::get($id);
-        if ($config === null || !$this->canView($config)) {
+        if ($config === null || !$this->canView($config) || !$this->belongsToCurrentTenant($config)) {
             return null;
         }
 
         return $config;
+    }
+
+    /**
+     * With "using_tenant", only the global configurations and the ones of the current tenant are reachable: the lines
+     * of the other tenants are neither listed, counted nor completed (the list, the count and the autocomplete all
+     * start from this query).
+     */
+    public function buildQueryBuilder(?DatasourceParams $requestParams): QueryBuilder
+    {
+        $qb = parent::buildQueryBuilder($requestParams);
+
+        if (!$this->isUsingTenant()) {
+            return $qb;
+        }
+
+        $tenantId = $this->getCurrentTenantId();
+        if ($tenantId === null) {
+            return $qb->andWhere('root.tenantId IS NULL');
+        }
+
+        return $qb
+            ->andWhere('(root.tenantId IS NULL OR root.tenantId = :lle_config_tenant)')
+            ->setParameter('lle_config_tenant', $tenantId);
     }
 
     public function list(?DatasourceParams $requestParams): iterable
@@ -92,7 +116,8 @@ class ConfigDatasource extends AbstractDoctrineDatasource
 
     /**
      * Same rights as an in-place edit: a configuration of a group the user cannot see is "not found", one they can
-     * only read (or a Password without the SECRET role) is refused. The cache entry goes with the row, otherwise the
+     * only read (or a Password without the SECRET role) is refused. A tenant only deletes its own rows (it then goes
+     * back to the global value); a global row is only deleted without a tenant. The cache entry goes with the row, otherwise the
      * deleted value would still be served by the repository.
      */
     public function delete($id): bool
@@ -103,7 +128,10 @@ class ConfigDatasource extends AbstractDoctrineDatasource
             return false;
         }
 
-        if (!$this->accessChecker->canEditValue($config)) {
+        // the row of a tenant is the tenant's; a global row is the one of every tenant, only the global scope removes it
+        if (!$this->accessChecker->canEditValue($config)
+            || ($this->isUsingTenant() && $config->getTenantId() !== $this->getCurrentTenantId())
+        ) {
             throw new AccessDeniedException(self::ACCESS_DENIED_MESSAGE);
         }
 
@@ -200,6 +228,28 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         }
 
         return true;
+    }
+
+    protected function isUsingTenant(): bool
+    {
+        return (bool) $this->parameterBag->get('lle_config.using_tenant');
+    }
+
+    protected function getCurrentTenantId(): ?int
+    {
+        return $this->tenantService?->getTenantId() ?: null;
+    }
+
+    /**
+     * A global line (no tenant) is reachable by every tenant: editing it creates the line of the current tenant.
+     */
+    protected function belongsToCurrentTenant(ConfigInterface $config): bool
+    {
+        if (!$this->isUsingTenant() || $config->getTenantId() === null) {
+            return true;
+        }
+
+        return $config->getTenantId() === $this->getCurrentTenantId();
     }
 
     protected function canView(ConfigInterface $config): bool

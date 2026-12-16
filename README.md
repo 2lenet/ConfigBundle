@@ -265,6 +265,11 @@ declares there the value field of each type (`valueBool`, `valueString` for Stri
 `valueFloat`), editable only on a configuration of that type. Any other field (`group`, `valueType`, `tri`…) is refused
 with a 403. Nothing to configure in the application.
 
+With the `using_tenant` option, the screen only reaches the global configurations and the ones of the current tenant
+(`tenant_service`): the lines of the other tenants are neither listed nor found by a direct URL. Editing a global line
+creates the line of the current tenant; deleting a line of the tenant brings back the global value. A global line is
+only deleted without a tenant.
+
 The list displays up to 500 configurations on one page. Beyond that, the group sidebar only lists the groups of the
 current page.
 
