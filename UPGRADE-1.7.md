@@ -47,3 +47,18 @@ grep -rn "ROLE_CONFIG_DELETE" config/ src/
 
 New public method: `CacheManager::delete(ConfigInterface $config)`. If you override `ConfigDatasource`, keep its
 `delete()` or call the parent one.
+
+### 3. Require Crudit 1.24.2 (S5)
+
+`composer.json` now requires `2lenet/crudit-bundle: ^1.24.2` (it was `^1.12`).
+The configuration screen relies on routes that Crudit inherited from its controller. The versions before 1.24 still had
+the flaws fixed in 1.23 and 1.24 (sort injected in the query, autocomplete without role, delete and workflow in GET
+without CSRF token, creation through `/editdata/0`…), and 1.24.2 carries further security fixes. Before 1.21,
+`getEipFields()` was not even called, so `editdata` accepted any field of the entity.
+
+```bash
+composer require "2lenet/crudit-bundle:^1.24.2" "2lenet/config-bundle:^1.7"
+```
+
+Read the `UPGRADE-1.23.md` and `UPGRADE-1.24.md` files of Crudit first: they ask for new roles and change some
+behaviours of your own screens.

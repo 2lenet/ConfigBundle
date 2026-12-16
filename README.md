@@ -259,8 +259,8 @@ Do not use set*(), because it will overwrite defined configurations.
 
 ### Configuration screen
 
-Values are edited in place on the list (`/config`), through the Crudit `editdata` route. With Crudit 1.21 or later
-(`lle_crudit.eip_strict`, enabled by default), `editdata` only accepts the fields returned by `getEipFields()`: the bundle
+Values are edited in place on the list (`/config`), through the Crudit `editdata` route. The bundle requires Crudit 1.24.2
+or later: `editdata` (`lle_crudit.eip_strict`, enabled by default) only accepts the fields returned by `getEipFields()`: the bundle
 declares there the value field of each type (`valueBool`, `valueString` for String and Password, `valueText`, `valueInt`,
 `valueFloat`), editable only on a configuration of that type. Any other field (`group`, `valueType`, `tri`…) is refused
 with a 403. Nothing to configure in the application.

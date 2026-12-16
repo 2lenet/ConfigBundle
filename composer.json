@@ -24,7 +24,7 @@
     },
     "require": {
         "php": "^8.4",
-        "2lenet/crudit-bundle": "^1.12",
+        "2lenet/crudit-bundle": "^1.24.2",
         "doctrine/doctrine-bundle": "^2.0 || ^3.0",
         "doctrine/orm": "^2.6,>=2.6.3 || ^3.0",
         "doctrine/persistence": "^2.0 || ^3.0 || ^4.0",
