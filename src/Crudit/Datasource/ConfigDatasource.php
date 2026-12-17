@@ -197,13 +197,7 @@ class ConfigDatasource extends AbstractDoctrineDatasource
             ]);
 
             if ($configWithTenant) {
-                $configWithTenant
-                    ->setValueType((string) $resource->getValueType())
-                    ->setValueBool($resource->getValueBool())
-                    ->setValueString($resource->getValueString())
-                    ->setValueText($resource->getValueText())
-                    ->setValueInt($resource->getValueInt())
-                    ->setValueFloat($resource->getValueFloat());
+                $this->copyValue($resource, $configWithTenant);
 
                 $this->entityManager->refresh($resource);
 
@@ -217,14 +211,9 @@ class ConfigDatasource extends AbstractDoctrineDatasource
                 $config
                     ->setLabel((string) $resource->getLabel())
                     ->setGroup((string) $resource->getGroup())
-                    ->setValueType((string) $resource->getValueType())
-                    ->setValueBool($resource->getValueBool())
-                    ->setValueString($resource->getValueString())
-                    ->setValueText($resource->getValueText())
-                    ->setValueInt($resource->getValueInt())
-                    ->setValueFloat($resource->getValueFloat())
                     ->setTri($resource->getTri())
                     ->setTenantId($this->tenantService?->getTenantId());
+                $this->copyValue($resource, $config);
 
                 $this->entityManager->refresh($resource);
 
@@ -272,6 +261,20 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         }
 
         return $qb->andWhere($conditions === [] ? '1 = 0' : '(' . implode(' OR ', $conditions) . ')');
+    }
+
+    /**
+     * The type and the five value fields of a configuration, copied to another one.
+     */
+    protected function copyValue(ConfigInterface $source, ConfigInterface $target): void
+    {
+        $target
+            ->setValueType((string) $source->getValueType())
+            ->setValueBool($source->getValueBool())
+            ->setValueString($source->getValueString())
+            ->setValueText($source->getValueText())
+            ->setValueInt($source->getValueInt())
+            ->setValueFloat($source->getValueFloat());
     }
 
     protected function isUsingTenant(): bool

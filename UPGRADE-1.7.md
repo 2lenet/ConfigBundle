@@ -236,3 +236,10 @@ The service definitions no longer register the bundle class and the `DependencyI
 credential bundle is **activated in the kernel** (`config/bundles.php`), not merely installed in `vendor/`: an installed
 but disabled bundle no longer breaks the container. Nothing to do if you use the credential bundle normally.
 
+### 17. Repository: one template for the six types (Q7)
+
+`AbstractConfigRepository` repeated the same get / set / init code six times (once per type). The public methods keep
+their names and signatures; the logic now lives in private helpers, so a fix applies to all the types. Nothing to do.
+`ConfigDatasource::copyValue()` (protected) copies the type and the value fields in `save()`: if you override `save()`,
+you can call it.
+
