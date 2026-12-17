@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Lle\ConfigBundle\Crudit\Datasource;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Lle\ConfigBundle\Contracts\ConfigInterface;
 use Lle\ConfigBundle\Contracts\TenantInterface;
 use Lle\ConfigBundle\Security\ConfigAccessChecker;
 use Lle\ConfigBundle\Service\ValueFieldResolver;
 use Lle\CruditBundle\Datasource\AbstractDoctrineDatasource;
 use Lle\CruditBundle\Datasource\DatasourceParams;
-use Doctrine\ORM\QueryBuilder;
 use Lle\CruditBundle\Filter\FilterState;
 use Lle\ConfigBundle\Service\CacheManager;
 use Symfony\Component\DependencyInjection\ParameterBag\ParameterBagInterface;
@@ -184,7 +184,9 @@ class ConfigDatasource extends AbstractDoctrineDatasource
 
         /** @var bool $usingTenant */
         $usingTenant = $this->parameterBag->get('lle_config.using_tenant');
-        if (!$usingTenant || ($this->tenantService && $resource->getTenantId() === $this->tenantService->getTenantId())) {
+        // no service or a tenant 0 is "no tenant" (like everywhere else): the line being edited is then the global one
+        $currentTenantId = $this->getCurrentTenantId();
+        if (!$usingTenant || $resource->getTenantId() === $currentTenantId) {
             parent::save($resource);
 
             /** @var ConfigInterface $resource */
@@ -193,7 +195,7 @@ class ConfigDatasource extends AbstractDoctrineDatasource
             $configWithTenant = $this->entityManager->getRepository(ConfigInterface::class)->findOneBy([
                 'label' => $resource->getLabel(),
                 'group' => $resource->getGroup(),
-                'tenantId' => $this->tenantService ? $this->tenantService->getTenantId() : null
+                'tenantId' => $currentTenantId,
             ]);
 
             if ($configWithTenant) {
@@ -212,7 +214,7 @@ class ConfigDatasource extends AbstractDoctrineDatasource
                     ->setLabel((string) $resource->getLabel())
                     ->setGroup((string) $resource->getGroup())
                     ->setTri($resource->getTri())
-                    ->setTenantId($this->tenantService?->getTenantId());
+                    ->setTenantId($currentTenantId);
                 $this->copyValue($resource, $config);
 
                 $this->entityManager->refresh($resource);

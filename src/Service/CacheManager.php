@@ -19,13 +19,11 @@ class CacheManager
 
     /**
      * A Password is never written to the cache pool (shared Redis, files of var/cache, backups…): it is read from the
-     * database each time. An entry left by an older version is removed.
+     * database each time. Nothing is sent to the pool for it, not even a deletion.
      */
     public function set(ConfigInterface $config): void
     {
         if ($config->getValueType() === ConfigInterface::PASSWORD) {
-            $this->delete($config);
-
             return;
         }
 

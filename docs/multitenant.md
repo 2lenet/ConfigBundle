@@ -48,3 +48,15 @@ without tenant.
   value.
 - A user **without a tenant** only sees the global lines and edits them.
 - A global line is only deleted by a user without a tenant, with or without the `using_tenant` option.
+
+## Limits
+
+- **Pagination.** The groups the user can see are filtered by the query, before the pagination. The choice between the
+  global line and the line of the tenant is made afterwards, in PHP, on the page loaded: with more lines than the page
+  size (500), a page can show the global value while the value of the tenant is on the next page, and hold fewer lines
+  than expected. The count loads the lines for the same reason.
+- **Twig and PHP do not fall back the same way.** `get_config_value()` reads without creating: a tenant without a line
+  gets the global value. `get*()` with a `$tenantId` creates the line of the tenant with the default you give, which
+  then hides the global value. Create the lines of the tenants you need on purpose (`init*()` with the `$tenantId`).
+- If the line of the tenant exists but holds no value (`null`), `get_config_value()` returns the default you give, not
+  the global value.

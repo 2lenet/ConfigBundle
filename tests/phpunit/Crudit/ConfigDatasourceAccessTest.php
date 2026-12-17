@@ -360,6 +360,26 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
         self::assertSame(self::NEW_VALUE, $tenantLine?->getValueString());
     }
 
+    public function testEditingAGlobalLineWithoutTenantServiceIsSaved(): void
+    {
+        $datasource = $this->createTenantDatasource(null, false);
+
+        self::assertTrue($datasource->save($this->login->setValueString(self::NEW_VALUE)));
+
+        self::assertSame(self::NEW_VALUE, $this->findStoredValue(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
+    public function testATenantZeroIsNoTenantWhenAGlobalLineIsEdited(): void
+    {
+        $datasource = $this->createTenantDatasource(0);
+
+        self::assertTrue($datasource->save($this->login->setValueString(self::NEW_VALUE)));
+
+        self::assertSame(self::NEW_VALUE, $this->findStoredValue(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
     public function testATenantCannotDeleteAGlobalLineNorAnotherTenantLine(): void
     {
         $other = $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::OTHER_TENANT_ID)->setValueString(self::NEW_VALUE));
@@ -399,10 +419,13 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
         return $lines;
     }
 
-    private function createTenantDatasource(?int $tenantId): ConfigDatasource
+    private function createTenantDatasource(?int $tenantId, bool $withService = true): ConfigDatasource
     {
-        $tenantService = $this->createStub(TenantInterface::class);
-        $tenantService->method('getTenantId')->willReturn($tenantId);
+        $tenantService = null;
+        if ($withService) {
+            $tenantService = $this->createStub(TenantInterface::class);
+            $tenantService->method('getTenantId')->willReturn($tenantId);
+        }
 
         return new ConfigDatasource(
             $this->entityManager,

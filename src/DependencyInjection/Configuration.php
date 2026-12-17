@@ -24,7 +24,7 @@ class Configuration implements ConfigurationInterface
             ->info('Id of a service implementing Lle\\ConfigBundle\\Contracts\\TenantInterface')
             ->defaultNull()
             ->validate()
-                ->ifTrue(static fn (mixed $value): bool => !is_string($value) || trim($value) === '')
+                ->ifTrue(static fn (mixed $value): bool => $value !== null && (!is_string($value) || trim($value) === ''))
                 ->thenInvalid('"lle_config.tenant_service" must be the id of a service, "%s" given.')
             ->end()
             ->end();

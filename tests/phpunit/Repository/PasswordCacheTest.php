@@ -45,16 +45,14 @@ class PasswordCacheTest extends DoctrineTestCase
         self::assertNull($cacheManager->get(self::GROUP, self::LABEL, ConfigInterface::PASSWORD));
     }
 
-    public function testAnEntryLeftByAnOlderVersionIsRemoved(): void
+    public function testTheCachePoolIsNotEvenTouchedForAPassword(): void
     {
-        $pool = new ArrayAdapter();
-        $cacheManager = new CacheManager($pool);
-        $key = $cacheManager->generateCacheKey(self::GROUP, self::LABEL, ConfigInterface::PASSWORD);
-        $pool->save($pool->getItem($key)->set(self::STORED_PASSWORD));
+        $pool = $this->createMock(\Psr\Cache\CacheItemPoolInterface::class);
+        $pool->expects(self::never())->method('deleteItem');
+        $pool->expects(self::never())->method('getItem');
+        $pool->expects(self::never())->method('save');
 
-        $cacheManager->set(Config::create(self::GROUP, self::LABEL)->setValueType(ConfigInterface::PASSWORD)->setValueString('x'));
-
-        self::assertFalse($pool->hasItem($key));
+        (new CacheManager($pool))->set(Config::create(self::GROUP, self::LABEL)->setValueType(ConfigInterface::PASSWORD)->setValueString('x'));
     }
 
     public function testAWrittenPasswordIsReadBack(): void

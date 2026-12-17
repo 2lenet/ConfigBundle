@@ -87,8 +87,7 @@ If you override `buildQueryBuilder()`, call the parent one.
 ### 5. Passwords are no longer in the cache (S3)
 
 A `Password` is no longer written to the cache pool (`cache.app`: files of `var/`, a shared Redis…).
-`CacheManager::set()` ignores it (and removes an entry left by an older version), `CacheManager::get()` returns `null`
-for it: `getPassword()` reads the database on each call. Clear the pool once (step 1) so that the entries written by
+`CacheManager::set()` ignores it, `CacheManager::get()` returns `null` for it: `getPassword()` reads the database on each call. Clear the pool once (step 1) so that the entries written by
 1.6 disappear: they hold the secrets in clear.
 
 Nothing else changes for the passwords (storage, screen, edit field).
@@ -210,9 +209,10 @@ cannot list (so cannot remove) entries of configurations that no longer exist: c
 variable (`using_tenant: '%env(bool:CONFIG_TENANT)%'`), which the previous check could refuse. A value that is not a
 boolean gives a clear error instead of "Invalid alignment value".
 
-`lle_config.tenant_service` must be a non-empty service id. `using_tenant: true` without `tenant_service` is still
-accepted: only the global lines are then reachable (see the multi-tenant item above). Nothing to do unless one of your
-values was invalid.
+`lle_config.tenant_service` must be a non-empty service id (an explicit `null` is accepted, like leaving the key out).
+`using_tenant: true` without `tenant_service` is still accepted: no tenant is known, so only the global lines are
+reachable and editing one saves it (see the multi-tenant item above). A tenant `0` returned by the service is also
+"no tenant", on the screen as in the repository. Nothing to do unless one of your values was invalid.
 
 ### 14. Typing (Q6)
 

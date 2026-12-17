@@ -48,6 +48,13 @@ class LleConfigExtensionTest extends TestCase
         self::assertSame('app.tenant', (string) $container->getAlias('lle_config.tenant_service'));
     }
 
+    public function testAnExplicitNullTenantServiceIsAccepted(): void
+    {
+        $container = $this->load([['using_tenant' => false, 'tenant_service' => null]]);
+
+        self::assertFalse($container->hasAlias('lle_config.tenant_service'));
+    }
+
     public function testAnEmptyTenantServiceIsRefused(): void
     {
         $this->expectException(InvalidConfigurationException::class);
