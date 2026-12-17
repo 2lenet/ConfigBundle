@@ -284,6 +284,22 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
         self::assertSame(1, $datasource->count(new DatasourceParams(2, 0)));
     }
 
+    /**
+     * The autocomplete and the count start from buildQueryBuilder(): a hidden group is not in it.
+     */
+    public function testTheBaseQueryLeavesTheHiddenGroupsOut(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_PAYMENT]));
+
+        $labels = array_map(
+            static fn (ConfigInterface $config): string => (string) $config->getLabel(),
+            $datasource->buildQueryBuilder(null)->getQuery()->getResult(),
+        );
+        sort($labels);
+
+        self::assertSame([self::LABEL_LOGIN, self::LABEL_PASSWORD], $labels);
+    }
+
     public function testATenantOnlyListsTheGlobalLinesAndItsOwn(): void
     {
         $this->saveConfig(Config::create(self::GROUP_MAIL, self::LABEL_SENDER, self::TENANT_ID)->setValueString(self::NEW_VALUE));

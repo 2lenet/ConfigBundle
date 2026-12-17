@@ -263,7 +263,9 @@ Do not use set*(), because it will overwrite defined configurations.
   A `$tenantId` of `0` means "no tenant" as well.
 - `get*()` and `init*()` create a missing key with its default by a plain `INSERT` on the config table: they never flush
   the EntityManager, so the pending changes of the calling code are left untouched.
-- `set*()` is a write: it flushes the EntityManager, as before.
+- `set*()` is a write: it flushes the EntityManager, as before, then writes the value to the cache. Called inside a
+  transaction that is rolled back afterwards, the cache keeps a value that was never committed: refresh the cache
+  (`/config/refresh-cache`) or call `set*()` once the transaction is committed.
 
 ### Configuration screen
 
@@ -272,6 +274,10 @@ or later: `editdata` (`lle_crudit.eip_strict`, enabled by default) only accepts 
 declares there the value field of each type (`valueBool`, `valueString` for String and Password, `valueText`, `valueInt`,
 `valueFloat`), editable only on a configuration of that type. Any other field (`group`, `valueType`, `tri`…) is refused
 with a 403. Nothing to configure in the application.
+
+There is no optimistic lock: when two people edit the same value, the last write wins and the first one is not warned.
+The export (`ROLE_CONFIG_EXPORT`) lists the groups, codes and types, never the values, and only the lines the user can
+see.
 
 With the `using_tenant` option, the screen only reaches the global configurations and the ones of the current tenant
 (`tenant_service`): the lines of the other tenants are neither listed nor found by a direct URL. Editing a global line
