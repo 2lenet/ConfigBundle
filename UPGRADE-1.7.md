@@ -123,3 +123,22 @@ Search your menus and templates for the old link:
 ```bash
 grep -rn "refresh-cache\|refreshcache" templates/ src/ config/
 ```
+
+### 8. Creation of a missing key: concurrent requests (L2)
+
+`get*()` and `init*()` create a missing key with a plain `INSERT` after a lookup, and nothing prevents two requests
+(or the warm-up and a page, at a deployment) from creating the same key twice.
+
+- When the table has several rows for the same key, the **oldest** one (lowest `id`) is now always read, instead of an
+  arbitrary one.
+- If your table has a unique constraint on the key, the `INSERT` of the second request no longer fails with
+  `UniqueConstraintViolationException`: the row of the first one is read.
+
+The bundle cannot declare the constraint itself (it belongs to your entity, and a `NULL` tenant is never "equal" to
+another in a unique index on MySQL and PostgreSQL, so it only protects the rows of a tenant). To forbid duplicates of
+the global rows too, add it to the entity of your project and handle the `NULL` tenant in a migration, for example
+with a functional unique index on `("group", label, COALESCE(tenant_id, 0))` where your database supports it.
+Remove the duplicates first.
+
+Inside a transaction, PostgreSQL aborts the transaction after the failed `INSERT`: create the keys (warm-up) before
+opening it.

@@ -3,6 +3,7 @@
 namespace Lle\ConfigBundle\Repository;
 
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\Persistence\ManagerRegistry;
 use Lle\ConfigBundle\Contracts\ConfigInterface;
 use Lle\ConfigBundle\Service\CacheManager;
@@ -290,15 +291,19 @@ abstract class AbstractConfigRepository extends ServiceEntityRepository
 
     /**
      * Without a tenant, only the global row (tenantId NULL) matches: never another tenant's value.
+     * If the table holds several rows for the same key (no unique constraint, two requests that created it at the
+     * same time), the oldest one is always the one read, not an arbitrary one.
      */
     protected function findConfig(string $group, string $label, ?int $tenantId): ?ConfigInterface
     {
-        return $this->findOneBy(['group' => $group, 'label' => $label, 'tenantId' => $tenantId ?: null]);
+        return $this->findOneBy(['group' => $group, 'label' => $label, 'tenantId' => $tenantId ?: null], ['id' => 'ASC']);
     }
 
     /**
      * Stores a missing key with a plain INSERT on its table: a read never flushes the EntityManager,
      * so the pending changes of the caller are neither saved nor lost.
+     * If another request created the key in the meantime and the table has a unique constraint on it, the row of the
+     * other request is read instead of failing.
      */
     protected function insertConfig(ConfigInterface $config): ConfigInterface
     {
@@ -323,7 +328,18 @@ abstract class AbstractConfigRepository extends ServiceEntityRepository
             }
         }
 
-        $connection->insert($quoteStrategy->getTableName($metadata, $platform), $data, $types);
+        try {
+            $connection->insert($quoteStrategy->getTableName($metadata, $platform), $data, $types);
+        } catch (UniqueConstraintViolationException $exception) {
+            $existing = $this->findConfig((string) $config->getGroup(), (string) $config->getLabel(), $config->getTenantId());
+            if ($existing === null) {
+                // not the key of this configuration (another unique constraint of the project): not ours to hide
+                throw $exception;
+            }
+
+            // created by a concurrent request: its row is the one to read
+            return $existing;
+        }
 
         return $this->findConfig((string) $config->getGroup(), (string) $config->getLabel(), $config->getTenantId()) ?? $config;
     }
