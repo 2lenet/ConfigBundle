@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\ConfigBundle\Crudit\Datasource;
 
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Lle\ConfigBundle\Contracts\ConfigInterface;
 use Lle\ConfigBundle\Contracts\TenantInterface;
 use Lle\ConfigBundle\Security\ConfigAccessChecker;
@@ -47,19 +48,49 @@ class ConfigDatasource extends AbstractDoctrineDatasource
     {
         /** @var ConfigInterface|null $config */
         $config = parent::get($id);
-        if ($config === null || !$this->canView($config)) {
+        if ($config === null || !$this->canView($config) || !$this->belongsToCurrentTenant($config)) {
             return null;
         }
 
         return $config;
     }
 
+    /**
+     * With "using_tenant", only the global configurations and the ones of the current tenant are reachable: the lines
+     * of the other tenants are neither listed, counted nor completed (the list, the count and the autocomplete all
+     * start from this query).
+     */
+    public function buildQueryBuilder(?DatasourceParams $requestParams): QueryBuilder
+    {
+        $qb = $this->restrictToVisibleGroups(parent::buildQueryBuilder($requestParams));
+
+        if (!$this->isUsingTenant()) {
+            return $qb;
+        }
+
+        $tenantId = $this->getCurrentTenantId();
+        if ($tenantId === null) {
+            return $qb->andWhere('root.tenantId IS NULL');
+        }
+
+        return $qb
+            ->andWhere('(root.tenantId IS NULL OR root.tenantId = :lle_config_tenant)')
+            ->setParameter('lle_config_tenant', $tenantId);
+    }
+
     public function list(?DatasourceParams $requestParams): iterable
     {
+        // the query only returns the visible groups (restrictToVisibleGroups()); the rights are checked again,
+        // once per group, behind it
+        $visibleGroups = [];
         /** @var ConfigInterface[] $list */
         $list = array_filter(
             [...parent::list($requestParams)],
-            fn (ConfigInterface $config): bool => $this->canView($config),
+            function (ConfigInterface $config) use (&$visibleGroups): bool {
+                $group = (string) $config->getGroup();
+
+                return $visibleGroups[$group] ??= $this->canView($config);
+            },
         );
 
         $resultWithTenant = [];
@@ -91,6 +122,36 @@ class ConfigDatasource extends AbstractDoctrineDatasource
     }
 
     /**
+     * Same rights as an in-place edit: a configuration of a group the user cannot see is "not found", one they can
+     * only read (or a Password without the SECRET role) is refused. A tenant only deletes its own rows (it then goes
+     * back to the global value); a global row is only deleted without a tenant. The cache entry goes with the row, otherwise the
+     * deleted value would still be served by the repository.
+     */
+    public function delete($id): bool
+    {
+        /** @var ConfigInterface|null $config */
+        $config = $this->get($id);
+        if ($config === null) {
+            return false;
+        }
+
+        // the row of a tenant is the tenant's; a global row is the one of every tenant, only the global scope removes it
+        if (
+            !$this->accessChecker->canEditValue($config)
+            || ($this->isUsingTenant() && $config->getTenantId() !== $this->getCurrentTenantId())
+        ) {
+            throw new AccessDeniedException(self::ACCESS_DENIED_MESSAGE);
+        }
+
+        $deleted = parent::delete($id);
+        if ($deleted) {
+            $this->cache->delete($config);
+        }
+
+        return $deleted;
+    }
+
+    /**
      * @param ConfigInterface $resource
      */
     public function save(object $resource): bool
@@ -111,19 +172,22 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         if (in_array($resource->getValueType(), [ConfigInterface::TEXT]) && $resource->getValueText() === null) {
             $resource->setValueText('');
         }
-        // an empty number is ignored (0 is a value): reload the entity so that a later flush() cannot write it
+        // an empty number is refused (0 is a value): reload the entity so that a later flush() cannot write it, and
+        // answer "not saved" so that the user is told, instead of a silent success
         if (
             ($resource->getValueType() === ConfigInterface::INT && $resource->getValueInt() === null)
             || ($resource->getValueType() === ConfigInterface::FLOAT && $resource->getValueFloat() === null)
         ) {
             $this->entityManager->refresh($resource);
 
-            return true;
+            return false;
         }
 
         /** @var bool $usingTenant */
         $usingTenant = $this->parameterBag->get('lle_config.using_tenant');
-        if (!$usingTenant || ($this->tenantService && $resource->getTenantId() === $this->tenantService->getTenantId())) {
+        // no service or a tenant 0 is "no tenant" (like everywhere else): the line being edited is then the global one
+        $currentTenantId = $this->getCurrentTenantId();
+        if (!$usingTenant || $resource->getTenantId() === $currentTenantId) {
             parent::save($resource);
 
             /** @var ConfigInterface $resource */
@@ -132,17 +196,11 @@ class ConfigDatasource extends AbstractDoctrineDatasource
             $configWithTenant = $this->entityManager->getRepository(ConfigInterface::class)->findOneBy([
                 'label' => $resource->getLabel(),
                 'group' => $resource->getGroup(),
-                'tenantId' => $this->tenantService ? $this->tenantService->getTenantId() : null
+                'tenantId' => $currentTenantId,
             ]);
 
             if ($configWithTenant) {
-                $configWithTenant
-                    ->setValueType((string) $resource->getValueType())
-                    ->setValueBool($resource->getValueBool())
-                    ->setValueString($resource->getValueString())
-                    ->setValueText($resource->getValueText())
-                    ->setValueInt($resource->getValueInt())
-                    ->setValueFloat($resource->getValueFloat());
+                $this->copyValue($resource, $configWithTenant);
 
                 $this->entityManager->refresh($resource);
 
@@ -156,14 +214,9 @@ class ConfigDatasource extends AbstractDoctrineDatasource
                 $config
                     ->setLabel((string) $resource->getLabel())
                     ->setGroup((string) $resource->getGroup())
-                    ->setValueType((string) $resource->getValueType())
-                    ->setValueBool($resource->getValueBool())
-                    ->setValueString($resource->getValueString())
-                    ->setValueText($resource->getValueText())
-                    ->setValueInt($resource->getValueInt())
-                    ->setValueFloat($resource->getValueFloat())
                     ->setTri($resource->getTri())
-                    ->setTenantId($this->tenantService?->getTenantId());
+                    ->setTenantId($currentTenantId);
+                $this->copyValue($resource, $config);
 
                 $this->entityManager->refresh($resource);
 
@@ -175,6 +228,78 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         }
 
         return true;
+    }
+
+    /**
+     * With "group_roles", the groups the user cannot see are left out by the query itself: the pagination (limit and
+     * offset) then applies to the visible lines, not to the whole table. The rights are those of the current request,
+     * they are computed again on each query.
+     */
+    protected function restrictToVisibleGroups(QueryBuilder $qb): QueryBuilder
+    {
+        if (!$this->accessChecker->isEnabled()) {
+            return $qb;
+        }
+
+        /** @var array<array{group: ?string}> $rows */
+        $rows = $this->entityManager->createQueryBuilder()
+            ->select('DISTINCT config.group AS group')
+            ->from($this->getClassName(), 'config')
+            ->where('config.group IS NOT NULL')
+            ->getQuery()
+            ->getArrayResult();
+
+        $groups = array_values(array_filter(
+            array_map(static fn (array $row): string => (string) $row['group'], $rows),
+            fn (string $group): bool => $this->accessChecker->canView($group),
+        ));
+
+        $conditions = [];
+        if ($groups !== []) {
+            $conditions[] = 'root.group IN (:lle_config_groups)';
+            $qb->setParameter('lle_config_groups', $groups);
+        }
+        if ($this->accessChecker->canView(null)) {
+            $conditions[] = 'root.group IS NULL';
+        }
+
+        return $qb->andWhere($conditions === [] ? '1 = 0' : '(' . implode(' OR ', $conditions) . ')');
+    }
+
+    /**
+     * The type and the five value fields of a configuration, copied to another one.
+     */
+    protected function copyValue(ConfigInterface $source, ConfigInterface $target): void
+    {
+        $target
+            ->setValueType((string) $source->getValueType())
+            ->setValueBool($source->getValueBool())
+            ->setValueString($source->getValueString())
+            ->setValueText($source->getValueText())
+            ->setValueInt($source->getValueInt())
+            ->setValueFloat($source->getValueFloat());
+    }
+
+    protected function isUsingTenant(): bool
+    {
+        return (bool) $this->parameterBag->get('lle_config.using_tenant');
+    }
+
+    protected function getCurrentTenantId(): ?int
+    {
+        return $this->tenantService?->getTenantId() ?: null;
+    }
+
+    /**
+     * A global line (no tenant) is reachable by every tenant: editing it creates the line of the current tenant.
+     */
+    protected function belongsToCurrentTenant(ConfigInterface $config): bool
+    {
+        if (!$this->isUsingTenant() || $config->getTenantId() === null) {
+            return true;
+        }
+
+        return $config->getTenantId() === $this->getCurrentTenantId();
     }
 
     protected function canView(ConfigInterface $config): bool

@@ -71,4 +71,15 @@ class MissingKeyCreationTest extends DoctrineTestCase
 
         self::assertFalse($this->repository->getBool(self::GROUP, self::MISSING_LABEL, true));
     }
+
+    public function testTenantZeroIsTheGlobalLineAndTheKeyIsCreatedOnce(): void
+    {
+        self::assertSame('Planning', $this->repository->getString(self::GROUP, 'title', 'Planning', 0));
+        $this->entityManager->clear();
+        self::assertSame('Planning', $this->repository->getString(self::GROUP, 'title', 'Other', 0));
+
+        self::assertSame(1, $this->countStoredConfigs(self::GROUP, 'title'));
+        $stored = $this->repository->findOneBy(['group' => self::GROUP, 'label' => 'title']);
+        self::assertNull($stored?->getTenantId());
+    }
 }

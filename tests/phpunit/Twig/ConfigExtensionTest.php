@@ -6,6 +6,7 @@ namespace Lle\ConfigBundle\Tests\Twig;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Lle\ConfigBundle\Contracts\ConfigInterface;
+use Lle\ConfigBundle\Contracts\TenantInterface;
 use Lle\ConfigBundle\Repository\AbstractConfigRepository;
 use Lle\ConfigBundle\Twig\ConfigExtension;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,69 +17,117 @@ class ConfigExtensionTest extends TestCase
 {
     private const GROUP = 'Mail';
     private const NAME = 'host';
+    private const TENANT_ID = 7;
 
     /** @var AbstractConfigRepository&MockObject */
     private AbstractConfigRepository $repository;
 
-    private ConfigExtension $extension;
+    private EntityManagerInterface $entityManager;
 
     protected function setUp(): void
     {
         $this->repository = $this->createMock(AbstractConfigRepository::class);
-        $entityManager = $this->createMock(EntityManagerInterface::class);
-        $entityManager->method('getRepository')->with(ConfigInterface::class)->willReturn($this->repository);
-
-        $this->extension = new ConfigExtension($entityManager);
+        $this->entityManager = $this->createMock(EntityManagerInterface::class);
+        $this->entityManager->method('getRepository')->with(ConfigInterface::class)->willReturn($this->repository);
     }
 
     public function testPasswordIsRead(): void
     {
         $this->repository->expects(self::once())
-            ->method('getPassword')
-            ->with(self::GROUP, self::NAME, 'fallback')
+            ->method('readValue')
+            ->with(ConfigInterface::PASSWORD, self::GROUP, self::NAME, 'fallback', null)
             ->willReturn('secret');
 
-        self::assertSame('secret', $this->extension->getConfigValue(ConfigInterface::PASSWORD, self::GROUP, self::NAME, 'fallback'));
+        self::assertSame('secret', $this->createExtension()->getConfigValue(ConfigInterface::PASSWORD, self::GROUP, self::NAME, 'fallback'));
     }
 
     /**
-     * @return array<string, array{string, string, bool|float|int|string}>
+     * @return array<string, array{string, bool|float|int|string}>
      */
     public static function missingDefaultProvider(): array
     {
         return [
-            'bool' => [ConfigInterface::BOOL, 'getBool', false],
-            'string' => [ConfigInterface::STRING, 'getString', ''],
-            'text' => [ConfigInterface::TEXT, 'getText', ''],
-            'int' => [ConfigInterface::INT, 'getInt', 0],
-            'float' => [ConfigInterface::FLOAT, 'getFloat', 0.0],
-            'password' => [ConfigInterface::PASSWORD, 'getPassword', ''],
+            'bool' => [ConfigInterface::BOOL, false],
+            'string' => [ConfigInterface::STRING, ''],
+            'text' => [ConfigInterface::TEXT, ''],
+            'int' => [ConfigInterface::INT, 0],
+            'float' => [ConfigInterface::FLOAT, 0.0],
+            'password' => [ConfigInterface::PASSWORD, ''],
         ];
     }
 
     #[DataProvider('missingDefaultProvider')]
-    public function testMissingDefaultIsTheEmptyValueOfTheType(string $type, string $method, bool|float|int|string $expectedDefault): void
+    public function testMissingDefaultIsTheEmptyValueOfTheType(string $type, bool|float|int|string $expectedDefault): void
     {
         $this->repository->expects(self::once())
-            ->method($method)
-            ->with(self::GROUP, self::NAME, $expectedDefault)
+            ->method('readValue')
+            ->with($type, self::GROUP, self::NAME, $expectedDefault, null)
             ->willReturn($expectedDefault);
 
-        self::assertSame($expectedDefault, $this->extension->getConfigValue($type, self::GROUP, self::NAME));
+        self::assertSame($expectedDefault, $this->createExtension()->getConfigValue($type, self::GROUP, self::NAME));
     }
 
     public function testDefaultIsConvertedToTheRequestedType(): void
     {
         $this->repository->expects(self::once())
-            ->method('getInt')
-            ->with(self::GROUP, self::NAME, 25)
+            ->method('readValue')
+            ->with(ConfigInterface::INT, self::GROUP, self::NAME, 25, null)
             ->willReturn(25);
 
-        self::assertSame(25, $this->extension->getConfigValue(ConfigInterface::INT, self::GROUP, self::NAME, '25'));
+        self::assertSame(25, $this->createExtension()->getConfigValue(ConfigInterface::INT, self::GROUP, self::NAME, '25'));
     }
 
     public function testUnknownTypeReturnsNull(): void
     {
-        self::assertNull($this->extension->getConfigValue('Unknown', self::GROUP, self::NAME, 'fallback'));
+        $this->repository->expects(self::never())->method('readValue');
+
+        self::assertNull($this->createExtension()->getConfigValue('Unknown', self::GROUP, self::NAME, 'fallback'));
+    }
+
+    public function testTheCurrentTenantIsUsedWithUsingTenant(): void
+    {
+        $this->repository->expects(self::once())
+            ->method('readValue')
+            ->with(ConfigInterface::STRING, self::GROUP, self::NAME, '', self::TENANT_ID)
+            ->willReturn('of the tenant');
+
+        $extension = $this->createExtension(true, $this->createTenantService(self::TENANT_ID));
+
+        self::assertSame('of the tenant', $extension->getConfigValue(ConfigInterface::STRING, self::GROUP, self::NAME));
+    }
+
+    public function testTheTenantIsIgnoredWithoutUsingTenant(): void
+    {
+        $this->repository->expects(self::once())
+            ->method('readValue')
+            ->with(ConfigInterface::STRING, self::GROUP, self::NAME, '', null)
+            ->willReturn('global');
+
+        $extension = $this->createExtension(false, $this->createTenantService(self::TENANT_ID));
+
+        self::assertSame('global', $extension->getConfigValue(ConfigInterface::STRING, self::GROUP, self::NAME));
+    }
+
+    public function testWithoutTenantServiceOnlyTheGlobalValueIsRead(): void
+    {
+        $this->repository->expects(self::once())
+            ->method('readValue')
+            ->with(ConfigInterface::STRING, self::GROUP, self::NAME, '', null)
+            ->willReturn('global');
+
+        self::assertSame('global', $this->createExtension(true)->getConfigValue(ConfigInterface::STRING, self::GROUP, self::NAME));
+    }
+
+    private function createExtension(bool $usingTenant = false, ?TenantInterface $tenantService = null): ConfigExtension
+    {
+        return new ConfigExtension($this->entityManager, $usingTenant, $tenantService);
+    }
+
+    private function createTenantService(?int $tenantId): TenantInterface
+    {
+        $tenantService = $this->createStub(TenantInterface::class);
+        $tenantService->method('getTenantId')->willReturn($tenantId);
+
+        return $tenantService;
     }
 }

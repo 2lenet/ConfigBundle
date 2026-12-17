@@ -31,11 +31,10 @@ class ConfigCrudConfig extends AbstractCrudConfig
     }
 
     /**
-     * Fields the editdata route may change (checked server side by Crudit >= 1.21, lle_crudit.eip_strict).
+     * Fields the editdata route may change (checked server side by Crudit, lle_crudit.eip_strict).
      * The value cells are written by hand in _value.html.twig, so they are declared here: only the value field
      * matching the stored value type is editable, with the group roles (ConfigAccessChecker::canEditValue());
      * group, label, valueType, tenantId… are refused. Crudit runs editableIf on the stored configuration.
-     * Without effect on an older Crudit, which does not call this method.
      *
      * @return Field[]
      */

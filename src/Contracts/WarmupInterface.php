@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\Contracts;
 
 use Lle\ConfigBundle\Repository\AbstractConfigRepository;

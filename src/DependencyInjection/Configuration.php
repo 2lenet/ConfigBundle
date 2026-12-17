@@ -15,18 +15,18 @@ class Configuration implements ConfigurationInterface
         $rootNode = $treeBuilder->getRootNode();
         $children = $rootNode->children();
         $children
-            ->scalarNode('using_tenant')
-            ->defaultValue(false)
-            ->validate()
-                ->ifNotInArray([
-                    true,
-                    false
-                ])
-                ->thenInvalid('Invalid alignment value %s')
+            ->booleanNode('using_tenant')
+            ->info('One value per tenant on top of the global one (needs tenant_service)')
+            ->defaultFalse()
             ->end();
         $children
             ->scalarNode('tenant_service')
+            ->info('Id of a service implementing Lle\\ConfigBundle\\Contracts\\TenantInterface')
             ->defaultNull()
+            ->validate()
+                ->ifTrue(static fn (mixed $value): bool => $value !== null && (!is_string($value) || trim($value) === ''))
+                ->thenInvalid('"lle_config.tenant_service" must be the id of a service, "%s" given.')
+            ->end()
             ->end();
         $children
             ->booleanNode('group_roles')

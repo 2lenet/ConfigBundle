@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\Service;
 
 use Lle\ConfigBundle\Contracts\ConfigInterface;
@@ -15,16 +17,22 @@ class CacheManager
     ) {
     }
 
+    /**
+     * A Password is never written to the cache pool (shared Redis, files of var/cache, backups…): it is read from the
+     * database each time. Nothing is sent to the pool for it, not even a deletion.
+     */
     public function set(ConfigInterface $config): void
     {
+        if ($config->getValueType() === ConfigInterface::PASSWORD) {
+            return;
+        }
+
         $cacheKey = $this->generateCacheKey(
             (string) $config->getGroup(),
             (string) $config->getLabel(),
             (string) $config->getValueType(),
             $config->getTenantId(),
         );
-
-        $item = $this->cache->getItem($cacheKey);
 
         switch ($config->getValueType()) {
             case ConfigInterface::INT:
@@ -37,7 +45,6 @@ class CacheManager
                 $value = $config->getValueText();
                 break;
             case ConfigInterface::STRING:
-            case ConfigInterface::PASSWORD:
                 $value = $config->getValueString();
                 break;
             case ConfigInterface::FLOAT:
@@ -47,14 +54,37 @@ class CacheManager
                 $value = null;
         }
 
-        if ($value !== null) {
-            $item->set($value);
-            $this->cache->save($item);
+        if ($value === null) {
+            // no value any more: the previous one must not be served from the cache
+            $this->cache->deleteItem($cacheKey);
+
+            return;
         }
+
+        $item = $this->cache->getItem($cacheKey);
+        $item->set($value);
+        $this->cache->save($item);
+    }
+
+    /**
+     * A deleted configuration must not be served from the cache any longer.
+     */
+    public function delete(ConfigInterface $config): void
+    {
+        $this->cache->deleteItem($this->generateCacheKey(
+            (string) $config->getGroup(),
+            (string) $config->getLabel(),
+            (string) $config->getValueType(),
+            $config->getTenantId(),
+        ));
     }
 
     public function get(string $group, string $label, string $valueType, ?int $tenantId = null): int|string|bool|null|float
     {
+        if ($valueType === ConfigInterface::PASSWORD) {
+            return null;
+        }
+
         $cacheKey = $this->generateCacheKey(
             $group,
             $label,
@@ -71,17 +101,17 @@ class CacheManager
     }
 
     /**
-     * Each part is URL-encoded: a group or a label may contain characters a PSR-6 key reserves
-     * ({}()/\@:), such as "from (0 - 23)", which Symfony < 8.1 refuses. Encoding keeps the key
-     * readable and two distinct labels of a group never share a key.
+     * The key is a hash of the (group, label, type, tenant) tuple: a group or a label may contain any character,
+     * including the ones a PSR-6 key reserves ({}()/\@:) and the separator itself, and two distinct tuples never
+     * share a key ("A_B"/"C" and "A"/"B_C" would with a plain join).
      */
     public function generateCacheKey(string $group, string $label, string $valueType, ?int $tenantId = null): string
     {
-        $parts = [self::KEY_PREFIX, $group, $label, $valueType];
+        $parts = [$group, $label, $valueType];
         if ($tenantId) {
-            $parts[] = (string) $tenantId;
+            $parts[] = $tenantId;
         }
 
-        return implode(self::KEY_SEPARATOR, array_map(rawurlencode(...), $parts));
+        return self::KEY_PREFIX . self::KEY_SEPARATOR . hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));
     }
 }

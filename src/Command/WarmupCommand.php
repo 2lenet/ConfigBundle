@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\Command;
 
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,10 +18,12 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 #[AsCommand('lle:config:warmup')]
 class WarmupCommand extends Command
 {
+    /**
+     * @param iterable<WarmupInterface> $warmups
+     */
     public function __construct(
         protected EntityManagerInterface $em,
         #[AutowireIterator('lle.config.warmup')]
-        /** @var iterable<WarmupInterface> */
         protected iterable $warmups,
     ) {
         parent::__construct();

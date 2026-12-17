@@ -46,4 +46,29 @@ class ReservedCharactersCacheTest extends DoctrineTestCase
         self::assertSame(23.0, $this->repository->getFloat(self::GROUP, 'to (0 - 23)', 0, self::TENANT_ID));
         self::assertSame(20.0, $this->repository->getFloat(self::GROUP, 'to (0 - 23', 0, self::TENANT_ID));
     }
+
+    /**
+     * The separator of the key is a character of the labels too: "A_B"/"C" and "A"/"B_C" are two configurations.
+     */
+    public function testConfigsWhoseNamesJoinToTheSameStringDoNotShareTheirCacheEntry(): void
+    {
+        self::assertNotSame(
+            $this->cacheManager->generateCacheKey('CONFIG_api', 'secret', ConfigInterface::STRING),
+            $this->cacheManager->generateCacheKey('CONFIG', 'api_secret', ConfigInterface::STRING),
+        );
+
+        $this->repository->setString('CONFIG_api', 'secret', 'first');
+        $this->repository->setString('CONFIG', 'api_secret', 'second');
+
+        self::assertSame('first', $this->repository->getString('CONFIG_api', 'secret', ''));
+        self::assertSame('second', $this->repository->getString('CONFIG', 'api_secret', ''));
+    }
+
+    public function testTheKeyOfATenantDiffersFromTheGlobalOne(): void
+    {
+        self::assertNotSame(
+            $this->cacheManager->generateCacheKey('g', 'l', ConfigInterface::STRING),
+            $this->cacheManager->generateCacheKey('g', 'l', ConfigInterface::STRING, self::TENANT_ID),
+        );
+    }
 }
