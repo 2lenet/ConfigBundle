@@ -136,7 +136,8 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         }
 
         // the row of a tenant is the tenant's; a global row is the one of every tenant, only the global scope removes it
-        if (!$this->accessChecker->canEditValue($config)
+        if (
+            !$this->accessChecker->canEditValue($config)
             || ($this->isUsingTenant() && $config->getTenantId() !== $this->getCurrentTenantId())
         ) {
             throw new AccessDeniedException(self::ACCESS_DENIED_MESSAGE);
