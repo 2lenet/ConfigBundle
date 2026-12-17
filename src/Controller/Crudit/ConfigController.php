@@ -40,7 +40,7 @@ class ConfigController extends AbstractCrudController
     }
 
     #[Route('/edit/{id}')]
-    public function edit(Request $request, $id): Response
+    public function edit(Request $request, mixed $id): Response
     {
         throw new NotFoundHttpException();
     }

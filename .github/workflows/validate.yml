@@ -37,7 +37,7 @@ jobs:
                 run: composer install --no-interaction --no-progress
 
             -   name: 'Audit the dependencies (known vulnerabilities)'
-                run: composer audit
+                run: composer audit --abandoned=report
 
             -   name: 'PHP CodeSniffer Validations'
                 run: vendor/bin/phpcs

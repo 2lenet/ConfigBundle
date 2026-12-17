@@ -41,7 +41,7 @@ class ConfigControllerTest extends TestCase
         $attributes = (new \ReflectionMethod(ConfigController::class, $method))->getAttributes(Route::class);
 
         self::assertCount(1, $attributes);
-        self::assertSame($path, $attributes[0]->newInstance()->getPath());
+        self::assertSame($path, self::routePath($attributes[0]->newInstance()));
     }
 
     public function testTheCacheIsRefreshedByPostOnly(): void
@@ -49,8 +49,24 @@ class ConfigControllerTest extends TestCase
         $attributes = (new \ReflectionMethod(ConfigController::class, 'refreshCache'))->getAttributes(Route::class);
 
         self::assertCount(1, $attributes);
-        self::assertSame('/refresh-cache', $attributes[0]->newInstance()->getPath());
-        self::assertSame(['POST'], $attributes[0]->newInstance()->getMethods());
+        self::assertSame('/refresh-cache', self::routePath($attributes[0]->newInstance()));
+        self::assertSame(['POST'], self::routeMethods($attributes[0]->newInstance()));
+    }
+
+    /**
+     * The getters of the attribute are gone in Symfony 8, where the properties are public.
+     */
+    private static function routePath(Route $route): ?string
+    {
+        return method_exists($route, 'getPath') ? $route->getPath() : $route->path;
+    }
+
+    /**
+     * @return array<string>
+     */
+    private static function routeMethods(Route $route): array
+    {
+        return method_exists($route, 'getMethods') ? $route->getMethods() : $route->methods;
     }
 
     /**

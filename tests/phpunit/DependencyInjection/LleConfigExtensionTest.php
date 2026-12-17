@@ -66,18 +66,28 @@ class LleConfigExtensionTest extends TestCase
     {
         $container = $this->load([], ['LleCredentialBundle' => 'Lle\\CredentialBundle\\LleCredentialBundle']);
 
-        self::assertTrue($container->hasDefinition(ConfigCredentialWarmup::class));
+        self::assertTrue($this->isRegistered($container));
         self::assertTrue($container->getDefinition(ConfigCredentialWarmup::class)->isAutoconfigured());
     }
 
     public function testCredentialWarmupIsNotRegisteredWithoutTheCredentialBundle(): void
     {
-        self::assertFalse($this->load([], [])->hasDefinition(ConfigCredentialWarmup::class));
+        self::assertFalse($this->isRegistered($this->load([], [])));
     }
 
     public function testCredentialWarmupIsNotRegisteredWithoutTheListOfBundles(): void
     {
-        self::assertFalse($this->load([])->hasDefinition(ConfigCredentialWarmup::class));
+        self::assertFalse($this->isRegistered($this->load([])));
+    }
+
+    /**
+     * A class left out of the services.yaml scan is still declared by the loader, as an abstract definition tagged
+     * "container.excluded" (removed when the container is compiled): only a concrete definition is a registered service.
+     */
+    private function isRegistered(ContainerBuilder $container): bool
+    {
+        return $container->hasDefinition(ConfigCredentialWarmup::class)
+            && !$container->getDefinition(ConfigCredentialWarmup::class)->isAbstract();
     }
 
     /**
