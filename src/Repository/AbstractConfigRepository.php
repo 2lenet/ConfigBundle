@@ -406,7 +406,8 @@ abstract class AbstractConfigRepository extends ServiceEntityRepository
             ->setGroup($group)
             ->setLabel($label)
             ->setValueType($valueType)
-            ->setTenantId($tenantId);
+            // 0 is "no tenant", like in findConfig() and in the cache key: a row stored with 0 would never be found again
+            ->setTenantId($tenantId ?: null);
 
         return $item;
     }

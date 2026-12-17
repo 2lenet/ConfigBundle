@@ -189,3 +189,18 @@ was cleared. It now removes the entry: the next reading goes to the database. No
 Still true: the cache has no expiry, and `/config/refresh-cache` rewrites the entries of the existing configurations but
 cannot list (so cannot remove) entries of configurations that no longer exist: clear the pool
 (`bin/console cache:pool:clear cache.app`) after a manual cleanup of the table.
+
+### 12. Tenant 0 and empty numbers (Q4)
+
+- A `$tenantId` of `0` is "no tenant" everywhere (it already was for the lookup and the cache key). `get*()` and
+  `init*()` with `0` used to insert a row with `tenantId = 0` that no reading found again, so the key was inserted
+  again on each call. The row is now created as a global one (`tenantId = NULL`). If your table already holds rows with
+  `tenant_id = 0`, they are never read: delete them or set the column to `NULL`:
+
+  ```sql
+  SELECT * FROM config WHERE tenant_id = 0;
+  ```
+
+- An **empty Int or Float** typed in the screen used to be dropped without a word (the cell looked saved). It is now
+  refused with the usual in-place edit error message, and the stored value is kept. `0` is still a value.
+

@@ -171,14 +171,15 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         if (in_array($resource->getValueType(), [ConfigInterface::TEXT]) && $resource->getValueText() === null) {
             $resource->setValueText('');
         }
-        // an empty number is ignored (0 is a value): reload the entity so that a later flush() cannot write it
+        // an empty number is refused (0 is a value): reload the entity so that a later flush() cannot write it, and
+        // answer "not saved" so that the user is told, instead of a silent success
         if (
             ($resource->getValueType() === ConfigInterface::INT && $resource->getValueInt() === null)
             || ($resource->getValueType() === ConfigInterface::FLOAT && $resource->getValueFloat() === null)
         ) {
             $this->entityManager->refresh($resource);
 
-            return true;
+            return false;
         }
 
         /** @var bool $usingTenant */
