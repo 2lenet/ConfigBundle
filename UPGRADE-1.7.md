@@ -181,3 +181,11 @@ reading (the absence of a line is not cached).
 New public method of the repository: `AbstractConfigRepository::readValue()` (read only, with the tenant fallback).
 The Password type is unchanged.
 
+### 11. A value that becomes empty leaves the cache (Q3)
+
+`CacheManager::set()` wrote nothing when the value was `null`, so the previous value kept being served until the entry
+was cleared. It now removes the entry: the next reading goes to the database. Nothing to do.
+
+Still true: the cache has no expiry, and `/config/refresh-cache` rewrites the entries of the existing configurations but
+cannot list (so cannot remove) entries of configurations that no longer exist: clear the pool
+(`bin/console cache:pool:clear cache.app`) after a manual cleanup of the table.

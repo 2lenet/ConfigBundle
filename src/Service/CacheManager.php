@@ -34,8 +34,6 @@ class CacheManager
             $config->getTenantId(),
         );
 
-        $item = $this->cache->getItem($cacheKey);
-
         switch ($config->getValueType()) {
             case ConfigInterface::INT:
                 $value = $config->getValueInt();
@@ -56,10 +54,16 @@ class CacheManager
                 $value = null;
         }
 
-        if ($value !== null) {
-            $item->set($value);
-            $this->cache->save($item);
+        if ($value === null) {
+            // no value any more: the previous one must not be served from the cache
+            $this->cache->deleteItem($cacheKey);
+
+            return;
         }
+
+        $item = $this->cache->getItem($cacheKey);
+        $item->set($value);
+        $this->cache->save($item);
     }
 
     /**
