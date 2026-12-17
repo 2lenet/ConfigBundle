@@ -36,6 +36,7 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     private const ROLE_SHOW_PAYMENT = 'ROLE_CONFIG_ACTION_SHOW_GROUP_SAFERPAY';
     private const ROLE_EDIT_PAYMENT = 'ROLE_CONFIG_ACTION_EDIT_GROUP_SAFERPAY';
     private const ROLE_SECRET_PAYMENT = 'ROLE_CONFIG_ACTION_SECRET_GROUP_SAFERPAY';
+    private const ROLE_SHOW_MAIL = 'ROLE_CONFIG_ACTION_SHOW_GROUP_MAIL';
     private const ROLE_EDIT_MAIL = 'ROLE_CONFIG_ACTION_EDIT_GROUP_MAIL';
 
     private Config $login;
@@ -274,6 +275,15 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
         self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
     }
 
+    public function testThePaginationAppliesToTheVisibleLinesOnly(): void
+    {
+        // the two lines of the payment group (hidden here) come first in the table: they must not use up the page
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_MAIL]));
+
+        self::assertSame([self::LABEL_SENDER], $this->listLabels($datasource, new DatasourceParams(2, 0)));
+        self::assertSame(1, $datasource->count(new DatasourceParams(2, 0)));
+    }
+
     public function testATenantOnlyListsTheGlobalLinesAndItsOwn(): void
     {
         $this->saveConfig(Config::create(self::GROUP_MAIL, self::LABEL_SENDER, self::TENANT_ID)->setValueString(self::NEW_VALUE));
@@ -431,10 +441,10 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     /**
      * @return string[]
      */
-    private function listLabels(ConfigDatasource $datasource): array
+    private function listLabels(ConfigDatasource $datasource, ?DatasourceParams $params = null): array
     {
         $labels = [];
-        foreach ($datasource->list(null) as $config) {
+        foreach ($datasource->list($params) as $config) {
             $labels[] = (string) $config->getLabel();
         }
         sort($labels);

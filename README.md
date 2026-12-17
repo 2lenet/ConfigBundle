@@ -275,7 +275,7 @@ The configurations are created by your code (`init*()`, `get*()`, warm-up): the 
 `/config/edit/{id}` answer 404. Only the value is edited, in place on the list.
 
 The list displays up to 500 configurations on one page. Beyond that, the group sidebar only lists the groups of the
-current page.
+current page. With `group_roles`, only the lines of the groups the user can see count towards these 500.
 
 ## Restrict access by group (roles)
 

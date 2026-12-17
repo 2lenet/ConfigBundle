@@ -142,3 +142,16 @@ Remove the duplicates first.
 
 Inside a transaction, PostgreSQL aborts the transaction after the failed `INSERT`: create the keys (warm-up) before
 opening it.
+
+### 9. Group roles: the pagination applies to the visible lines (Q1, Q2)
+
+With `group_roles`, `ConfigDatasource::list()` used to cut the page (500 lines) first, then hide the groups the user
+cannot see: a page could hold mostly hidden lines, and visible lines beyond the 500th never showed up. The query now
+only selects the visible groups, so the page and the count are those of the visible lines. It costs one more small
+query (`SELECT DISTINCT group`) each time the list or the count is built.
+
+The role decisions are still computed on each request (they depend on the user), but once per group and no longer once
+per line, and the slug of a group is remembered.
+
+New protected method of `ConfigDatasource`: `restrictToVisibleGroups()`. If you override `buildQueryBuilder()`, call
+the parent one. Nothing changes without `group_roles`.

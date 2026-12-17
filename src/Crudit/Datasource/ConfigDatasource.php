@@ -62,7 +62,7 @@ class ConfigDatasource extends AbstractDoctrineDatasource
      */
     public function buildQueryBuilder(?DatasourceParams $requestParams): QueryBuilder
     {
-        $qb = parent::buildQueryBuilder($requestParams);
+        $qb = $this->restrictToVisibleGroups(parent::buildQueryBuilder($requestParams));
 
         if (!$this->isUsingTenant()) {
             return $qb;
@@ -80,10 +80,17 @@ class ConfigDatasource extends AbstractDoctrineDatasource
 
     public function list(?DatasourceParams $requestParams): iterable
     {
+        // the query only returns the visible groups (restrictToVisibleGroups()); the rights are checked again,
+        // once per group, behind it
+        $visibleGroups = [];
         /** @var ConfigInterface[] $list */
         $list = array_filter(
             [...parent::list($requestParams)],
-            fn (ConfigInterface $config): bool => $this->canView($config),
+            function (ConfigInterface $config) use (&$visibleGroups): bool {
+                $group = (string) $config->getGroup();
+
+                return $visibleGroups[$group] ??= $this->canView($config);
+            },
         );
 
         $resultWithTenant = [];
@@ -228,6 +235,42 @@ class ConfigDatasource extends AbstractDoctrineDatasource
         }
 
         return true;
+    }
+
+    /**
+     * With "group_roles", the groups the user cannot see are left out by the query itself: the pagination (limit and
+     * offset) then applies to the visible lines, not to the whole table. The rights are those of the current request,
+     * they are computed again on each query.
+     */
+    protected function restrictToVisibleGroups(QueryBuilder $qb): QueryBuilder
+    {
+        if (!$this->accessChecker->isEnabled()) {
+            return $qb;
+        }
+
+        /** @var array<array{group: ?string}> $rows */
+        $rows = $this->entityManager->createQueryBuilder()
+            ->select('DISTINCT config.group AS group')
+            ->from($this->getClassName(), 'config')
+            ->where('config.group IS NOT NULL')
+            ->getQuery()
+            ->getArrayResult();
+
+        $groups = array_values(array_filter(
+            array_map(static fn (array $row): string => (string) $row['group'], $rows),
+            fn (string $group): bool => $this->accessChecker->canView($group),
+        ));
+
+        $conditions = [];
+        if ($groups !== []) {
+            $conditions[] = 'root.group IN (:lle_config_groups)';
+            $qb->setParameter('lle_config_groups', $groups);
+        }
+        if ($this->accessChecker->canView(null)) {
+            $conditions[] = 'root.group IS NULL';
+        }
+
+        return $qb->andWhere($conditions === [] ? '1 = 0' : '(' . implode(' OR ', $conditions) . ')');
     }
 
     protected function isUsingTenant(): bool
