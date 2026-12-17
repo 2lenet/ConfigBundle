@@ -6,6 +6,9 @@ on:
     pull_request:
         branches: [main]
 
+permissions:
+    contents: read
+
 jobs:
     php-coding-standard:
         name: "PHP Coding Standard ${{ matrix.php_version }}"
@@ -17,6 +20,8 @@ jobs:
 
         steps:
             -   uses: actions/checkout@v4
+                with:
+                    persist-credentials: false
 
             -   name: "Set up PHP"
                 uses: shivammathur/setup-php@v2
@@ -28,16 +33,11 @@ jobs:
             -   name: 'Validate composer.json'
                 run: composer validate
 
-            -   name: 'Cache Composer packages'
-                uses: actions/cache@v4
-                with:
-                    path: vendor
-                    key: ${{ runner.os }}-php-${{ hashFiles('**/composer.lock') }}
-                    restore-keys: |
-                        ${{ runner.os }}-php-
-
             -   name: 'Install dependencies with Composer'
                 run: composer install --no-interaction --no-progress
+
+            -   name: 'Audit the dependencies (known vulnerabilities)'
+                run: composer audit
 
             -   name: 'PHP CodeSniffer Validations'
                 run: vendor/bin/phpcs
