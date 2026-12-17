@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Lle\ConfigBundle\DependencyInjection;
 
-use Lle\ConfigBundle\Security\ConfigCredentialWarmup;
-use Lle\CredentialBundle\Contracts\CredentialWarmupInterface;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Loader;
@@ -18,6 +16,8 @@ use Symfony\Component\DependencyInjection\Extension\Extension;
  */
 class LleConfigExtension extends Extension
 {
+    private const CREDENTIAL_BUNDLE = 'LleCredentialBundle';
+
     /**
      * {@inheritdoc}
      */
@@ -35,11 +35,18 @@ class LleConfigExtension extends Extension
             $container->setAlias('lle_config.tenant_service', $processedConfig['tenant_service']);
         }
 
-        // the credential bundle is optional: tagged "credential.warmup" through its autoconfiguration
-        if (interface_exists(CredentialWarmupInterface::class)) {
-            $container->register(ConfigCredentialWarmup::class)
-                ->setAutowired(true)
-                ->setAutoconfigured(true);
+        // the roles of "group_roles" are declared by lle:credential:warmup: only when the credential bundle is activated
+        // in the kernel (optional dependency), not just present in vendor/
+        if (self::hasBundle($container, self::CREDENTIAL_BUNDLE)) {
+            $loader->load('services_credential.yaml');
         }
+    }
+
+    private static function hasBundle(ContainerBuilder $container, string $name): bool
+    {
+        /** @var array<string, class-string> $bundles */
+        $bundles = $container->hasParameter('kernel.bundles') ? $container->getParameter('kernel.bundles') : [];
+
+        return isset($bundles[$name]);
     }
 }

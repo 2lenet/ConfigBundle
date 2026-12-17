@@ -55,20 +55,34 @@ class LleConfigExtensionTest extends TestCase
         $this->load([['tenant_service' => '  ']]);
     }
 
-    public function testCredentialWarmupIsRegisteredWhenTheCredentialBundleIsInstalled(): void
+    public function testCredentialWarmupIsRegisteredWhenTheCredentialBundleIsActivated(): void
     {
-        $container = $this->load([]);
+        $container = $this->load([], ['LleCredentialBundle' => 'Lle\\CredentialBundle\\LleCredentialBundle']);
 
         self::assertTrue($container->hasDefinition(ConfigCredentialWarmup::class));
         self::assertTrue($container->getDefinition(ConfigCredentialWarmup::class)->isAutoconfigured());
     }
 
+    public function testCredentialWarmupIsNotRegisteredWithoutTheCredentialBundle(): void
+    {
+        self::assertFalse($this->load([], [])->hasDefinition(ConfigCredentialWarmup::class));
+    }
+
+    public function testCredentialWarmupIsNotRegisteredWithoutTheListOfBundles(): void
+    {
+        self::assertFalse($this->load([])->hasDefinition(ConfigCredentialWarmup::class));
+    }
+
     /**
      * @param array<array<string, mixed>> $configs
+     * @param array<string, class-string>|null $bundles activated bundles, null: no "kernel.bundles" parameter
      */
-    private function load(array $configs): ContainerBuilder
+    private function load(array $configs, ?array $bundles = null): ContainerBuilder
     {
         $container = new ContainerBuilder();
+        if ($bundles !== null) {
+            $container->setParameter('kernel.bundles', $bundles);
+        }
         $extension = new LleConfigExtension();
         $extension->load($configs, $container);
 

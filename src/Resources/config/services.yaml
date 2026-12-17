@@ -8,14 +8,15 @@ services:
         # the credential warmup is registered by LleConfigExtension, only when the credential bundle is installed
         exclude:
             - '../../Dto/'
+            - '../../DependencyInjection/'
+            - '../../LleConfigBundle.php'
             - '../../Security/ConfigCredentialWarmup.php'
 
     Lle\ConfigBundle\Twig\ConfigExtension:
+        # the entity manager is autowired, the extension is tagged "twig.extension" by autoconfiguration
         arguments:
-            - '@doctrine.orm.entity_manager'
             $usingTenant: '%lle_config.using_tenant%'
             $tenantService: '@?lle_config.tenant_service'
-        tags: [twig.extension]
 
     Lle\ConfigBundle\Crudit\Datasource\ConfigDatasource:
         arguments:

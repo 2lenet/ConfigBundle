@@ -220,3 +220,19 @@ values was invalid.
 (`: string`, the one `ConfigTrait` already had). Nothing to do if your entity uses `ConfigTrait`. If it implements
 `ConfigInterface` by hand, declare `__toString(): string`.
 
+### 15. Declared dependencies (Q8)
+
+`composer.json` now declares the packages the bundle uses directly (`symfony/config`, `console`,
+`dependency-injection`, `http-foundation`, `http-kernel`, `routing`, `service-contracts`, `psr/cache`,
+`doctrine/dbal`). They were already installed through `symfony/framework-bundle` and Doctrine, with the same version
+ranges: nothing changes in practice, but `composer why` and Dependabot now see them.
+
+The service definitions no longer register the bundle class and the `DependencyInjection` classes as services, and
+`ConfigExtension` no longer lists the entity manager twice. Nothing to do.
+
+### 16. The credential warm-up follows the activated bundles (Q8)
+
+`ConfigCredentialWarmup` (the `ROLE_CONFIG_ACTION_*` roles of `lle:credential:warmup`) is now registered when the
+credential bundle is **activated in the kernel** (`config/bundles.php`), not merely installed in `vendor/`: an installed
+but disabled bundle no longer breaks the container. Nothing to do if you use the credential bundle normally.
+
