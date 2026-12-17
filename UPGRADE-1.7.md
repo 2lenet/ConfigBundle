@@ -204,3 +204,13 @@ cannot list (so cannot remove) entries of configurations that no longer exist: c
 - An **empty Int or Float** typed in the screen used to be dropped without a word (the cell looked saved). It is now
   refused with the usual in-place edit error message, and the stored value is kept. `0` is still a value.
 
+### 13. Validation of the bundle configuration (Q5)
+
+`lle_config.using_tenant` is now a boolean node, like `group_roles`: it accepts `true`, `false` and an environment
+variable (`using_tenant: '%env(bool:CONFIG_TENANT)%'`), which the previous check could refuse. A value that is not a
+boolean gives a clear error instead of "Invalid alignment value".
+
+`lle_config.tenant_service` must be a non-empty service id. `using_tenant: true` without `tenant_service` is still
+accepted: only the global lines are then reachable (see the multi-tenant item above). Nothing to do unless one of your
+values was invalid.
+
