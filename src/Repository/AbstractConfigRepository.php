@@ -290,6 +290,58 @@ abstract class AbstractConfigRepository extends ServiceEntityRepository
     }
 
     /**
+     * Read only: never creates the key (a missing key gives $default), never flushes. With a tenant, the value of the
+     * tenant is read if it has one, otherwise the global value, like the configuration screen. Used by the Twig function,
+     * which must not write: a template can be edited by people who must not be able to fill the table.
+     */
+    public function readValue(string $valueType, string $group, string $label, bool|string|int|float|null $default = null, ?int $tenantId = null): bool|string|int|float|null
+    {
+        $scopes = $tenantId ? [$tenantId, null] : [null];
+        foreach ($scopes as $scope) {
+            $cached = $this->cache->get($group, $label, $valueType, $scope);
+            if ($cached !== null) {
+                return $this->castValue($valueType, $cached);
+            }
+
+            $item = $this->findConfig($group, $label, $scope);
+            if ($item !== null) {
+                $this->cache->set($item);
+
+                return $this->castValue($valueType, $this->getStoredValue($item, $valueType)) ?? $default;
+            }
+        }
+
+        return $default;
+    }
+
+    private function getStoredValue(ConfigInterface $config, string $valueType): bool|string|int|float|null
+    {
+        return match ($valueType) {
+            ConfigInterface::BOOL => $config->getValueBool(),
+            ConfigInterface::TEXT => $config->getValueText(),
+            ConfigInterface::INT => $config->getValueInt(),
+            ConfigInterface::FLOAT => $config->getValueFloat(),
+            ConfigInterface::STRING, ConfigInterface::PASSWORD => $config->getValueString(),
+            default => null,
+        };
+    }
+
+    private function castValue(string $valueType, mixed $value): bool|string|int|float|null
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        return match ($valueType) {
+            ConfigInterface::BOOL => (bool) $value,
+            ConfigInterface::INT => (int) $value,
+            ConfigInterface::FLOAT => (float) $value,
+            ConfigInterface::STRING, ConfigInterface::TEXT, ConfigInterface::PASSWORD => (string) $value,
+            default => null,
+        };
+    }
+
+    /**
      * Without a tenant, only the global row (tenantId NULL) matches: never another tenant's value.
      * If the table holds several rows for the same key (no unique constraint, two requests that created it at the
      * same time), the oldest one is always the one read, not an arbitrary one.

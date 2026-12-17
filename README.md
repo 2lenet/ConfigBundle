@@ -220,6 +220,11 @@ $configRepository->setBool('Mails', 'copy', true, $tenantId);
 `type` is one of `Bool`, `String`, `Text`, `Int`, `Float` or `Password`. The default is converted to that type, and an unknown
 type returns `null`.
 
+The function only **reads**: a missing key is not created, it gives the default. Create your keys with the
+[warm-up](#initialise-new-configurations-warm-up) or with `init*()`, otherwise they do not appear on the configuration
+screen. With the `using_tenant` option and a `tenant_service`, the value of the current tenant is returned if it has
+one, otherwise the global value (like the configuration screen); without them, the global value.
+
 > Avoid printing a `Password` in a template.
 
 ### Initialise new configurations (Warm-up)

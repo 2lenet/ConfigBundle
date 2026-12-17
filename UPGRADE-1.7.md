@@ -155,3 +155,29 @@ per line, and the slug of a group is remembered.
 
 New protected method of `ConfigDatasource`: `restrictToVisibleGroups()`. If you override `buildQueryBuilder()`, call
 the parent one. Nothing changes without `group_roles`.
+
+### 10. `get_config_value()` only reads, and follows the tenant (L7)
+
+The Twig function `get_config_value(type, group, label, default)` used to create the missing key (with the default as
+value) and always returned the **global** value, even when the current tenant had its own line. It now:
+
+- **never writes**: a missing key gives the default and is not created. A template (a mail template, a CMS page…) can
+  no longer fill the table with keys of its choice. The keys must exist: create them with the warm-up
+  (`lle:config:warmup`) or with `init*()` in your code. Before, a key used only in a template appeared on the
+  configuration screen after the first rendering; it no longer does until it is created.
+- with `using_tenant: true` and a `tenant_service`, returns the value of the **current tenant** if it has one, the
+  global value otherwise, like the configuration screen. Without `using_tenant` or without `tenant_service`, nothing
+  changes: the global value.
+
+Check the keys your templates read:
+
+```bash
+grep -rn "get_config_value" templates/ src/
+```
+
+and make sure each of them is declared in a warm-up. A tenant that has no line of its own costs one more query per
+reading (the absence of a line is not cached).
+
+New public method of the repository: `AbstractConfigRepository::readValue()` (read only, with the tenant fallback).
+The Password type is unchanged.
+

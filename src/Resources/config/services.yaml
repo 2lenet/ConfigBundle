@@ -13,6 +13,8 @@ services:
     Lle\ConfigBundle\Twig\ConfigExtension:
         arguments:
             - '@doctrine.orm.entity_manager'
+            $usingTenant: '%lle_config.using_tenant%'
+            $tenantService: '@?lle_config.tenant_service'
         tags: [twig.extension]
 
     Lle\ConfigBundle\Crudit\Datasource\ConfigDatasource:
