@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\Contracts;
 
 interface ConfigInterface
@@ -11,7 +13,7 @@ interface ConfigInterface
     public const PASSWORD = 'Password';
     public const FLOAT = 'Float';
 
-    public function __toString();
+    public function __toString(): string;
 
     public function getId(): ?int;
 

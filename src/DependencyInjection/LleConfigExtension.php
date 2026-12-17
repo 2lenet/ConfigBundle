@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\DependencyInjection;
 
 use Lle\ConfigBundle\Security\ConfigCredentialWarmup;

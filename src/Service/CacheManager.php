@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Lle\ConfigBundle\Service;
 
 use Lle\ConfigBundle\Contracts\ConfigInterface;

@@ -214,3 +214,9 @@ boolean gives a clear error instead of "Invalid alignment value".
 accepted: only the global lines are then reachable (see the multi-tenant item above). Nothing to do unless one of your
 values was invalid.
 
+### 14. Typing (Q6)
+
+`declare(strict_types=1)` is now in every file of the bundle, and `ConfigInterface::__toString()` has its return type
+(`: string`, the one `ConfigTrait` already had). Nothing to do if your entity uses `ConfigTrait`. If it implements
+`ConfigInterface` by hand, declare `__toString(): string`.
+
