@@ -30,6 +30,11 @@ class ConfigAccessChecker
     public const SCOPE_ALL = 'ALL';
     public const SEPARATOR = '_';
 
+    private AsciiSlugger $slugger;
+
+    /** @var array<string, string> */
+    private array $slugs = [];
+
     /**
      * @param AuthorizationCheckerInterface|null $authorizationChecker null without the SecurityBundle:
      *                                                               everything is then refused while the option is enabled
@@ -39,6 +44,7 @@ class ConfigAccessChecker
         #[Autowire(param: 'lle_config.group_roles')]
         protected bool $groupRoles,
     ) {
+        $this->slugger = new AsciiSlugger();
     }
 
     public function isEnabled(): bool
@@ -119,7 +125,8 @@ class ConfigAccessChecker
      */
     public function getGroupSlug(string $group): string
     {
-        return (new AsciiSlugger())->slug($group, self::SEPARATOR)->upper()->toString();
+        // a pure function of the name: remembered, as it is asked for each line (the decisions are not: they depend on the user)
+        return $this->slugs[$group] ??= $this->slugger->slug($group, self::SEPARATOR)->upper()->toString();
     }
 
     protected function isAllowed(string $action, ?string $group): bool

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lle\ConfigBundle\Tests\Crudit;
 
 use Lle\ConfigBundle\Contracts\ConfigInterface;
+use Lle\ConfigBundle\Contracts\TenantInterface;
 use Lle\ConfigBundle\Crudit\Datasource\ConfigDatasource;
 use Lle\ConfigBundle\Security\ConfigAccessChecker;
 use Lle\ConfigBundle\Tests\Fixtures\Config;
@@ -30,10 +31,12 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     private const NEW_VALUE = 'changed';
     private const NEW_SORT_ORDER = 99;
     private const TENANT_ID = 7;
+    private const OTHER_TENANT_ID = 8;
 
     private const ROLE_SHOW_PAYMENT = 'ROLE_CONFIG_ACTION_SHOW_GROUP_SAFERPAY';
     private const ROLE_EDIT_PAYMENT = 'ROLE_CONFIG_ACTION_EDIT_GROUP_SAFERPAY';
     private const ROLE_SECRET_PAYMENT = 'ROLE_CONFIG_ACTION_SECRET_GROUP_SAFERPAY';
+    private const ROLE_SHOW_MAIL = 'ROLE_CONFIG_ACTION_SHOW_GROUP_MAIL';
     private const ROLE_EDIT_MAIL = 'ROLE_CONFIG_ACTION_EDIT_GROUP_MAIL';
 
     private Config $login;
@@ -207,6 +210,241 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     /**
      * The entity is reloaded (a later flush() of the request must not write the refused change) and the database is unchanged.
      */
+    public function testAConfigIsDeletedWithEditRoleAndLeavesTheCache(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+        $this->cacheManager->set($this->login);
+        self::assertSame(self::ORIGINAL_VALUE, $this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+
+        self::assertTrue($datasource->delete((int) $this->login->getId()));
+
+        self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertNull($this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+    }
+
+    public function testDeleteIsRefusedWithoutEditRole(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_PAYMENT]));
+        $this->cacheManager->set($this->login);
+
+        try {
+            $datasource->delete((int) $this->login->getId());
+            self::fail('A group that is only readable must not be deletable.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(self::ORIGINAL_VALUE, $this->cacheManager->get(self::GROUP_PAYMENT, self::LABEL_LOGIN, ConfigInterface::STRING));
+    }
+
+    public function testASecretIsNotDeletedWithoutSecretRole(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+
+        try {
+            $datasource->delete((int) $this->password->getId());
+            self::fail('A Password needs the SECRET role to be deleted.');
+        } catch (AccessDeniedException) {
+        }
+
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_PASSWORD));
+    }
+
+    public function testAHiddenGroupCannotBeDeleted(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_EDIT_PAYMENT]));
+
+        self::assertFalse($datasource->delete((int) $this->sender->getId()));
+
+        self::assertSame(1, $this->countStored(self::GROUP_MAIL, self::LABEL_SENDER));
+    }
+
+    public function testAnyConfigCanBeDeletedWhenGroupRolesAreDisabled(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(false, []));
+
+        self::assertTrue($datasource->delete((int) $this->password->getId()));
+
+        self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_PASSWORD));
+    }
+
+    public function testAGlobalLineIsDeletedWithoutTenant(): void
+    {
+        self::assertTrue($this->createTenantDatasource(null)->delete((int) $this->login->getId()));
+
+        self::assertSame(0, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
+    public function testThePaginationAppliesToTheVisibleLinesOnly(): void
+    {
+        // the two lines of the payment group (hidden here) come first in the table: they must not use up the page
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_MAIL]));
+
+        self::assertSame([self::LABEL_SENDER], $this->listLabels($datasource, new DatasourceParams(2, 0)));
+        self::assertSame(1, $datasource->count(new DatasourceParams(2, 0)));
+    }
+
+    /**
+     * The autocomplete and the count start from buildQueryBuilder(): a hidden group is not in it.
+     */
+    public function testTheBaseQueryLeavesTheHiddenGroupsOut(): void
+    {
+        $datasource = $this->createDatasource($this->createAccessChecker(true, [self::ROLE_SHOW_PAYMENT]));
+
+        $labels = array_map(
+            static fn (ConfigInterface $config): string => (string) $config->getLabel(),
+            $datasource->buildQueryBuilder(null)->getQuery()->getResult(),
+        );
+        sort($labels);
+
+        self::assertSame([self::LABEL_LOGIN, self::LABEL_PASSWORD], $labels);
+    }
+
+    public function testATenantOnlyListsTheGlobalLinesAndItsOwn(): void
+    {
+        $this->saveConfig(Config::create(self::GROUP_MAIL, self::LABEL_SENDER, self::TENANT_ID)->setValueString(self::NEW_VALUE));
+        $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::OTHER_TENANT_ID)->setValueString(self::NEW_VALUE));
+
+        $lines = $this->listTenantLines($this->createTenantDatasource(self::TENANT_ID));
+
+        // login: the global line (the override belongs to another tenant); sender: the line of the tenant
+        self::assertSame(
+            [self::LABEL_LOGIN => null, self::LABEL_PASSWORD => null, self::LABEL_SENDER => self::TENANT_ID],
+            $lines,
+        );
+    }
+
+    public function testATenantWithoutOverrideSeesTheGlobalLines(): void
+    {
+        $this->saveConfig(Config::create(self::GROUP_MAIL, self::LABEL_SENDER, self::OTHER_TENANT_ID)->setValueString(self::NEW_VALUE));
+        $datasource = $this->createTenantDatasource(self::TENANT_ID);
+
+        self::assertSame(
+            [self::LABEL_LOGIN => null, self::LABEL_PASSWORD => null, self::LABEL_SENDER => null],
+            $this->listTenantLines($datasource),
+        );
+        self::assertSame(3, $datasource->count(null));
+    }
+
+    public function testWithoutTenantOnlyTheGlobalLinesAreListed(): void
+    {
+        $this->saveConfig(Config::create(self::GROUP_MAIL, self::LABEL_SENDER, self::TENANT_ID)->setValueString(self::NEW_VALUE));
+
+        $datasource = $this->createTenantDatasource(null);
+
+        self::assertSame(
+            [self::LABEL_LOGIN => null, self::LABEL_PASSWORD => null, self::LABEL_SENDER => null],
+            $this->listTenantLines($datasource),
+        );
+    }
+
+    public function testTheLineOfAnotherTenantIsNotFound(): void
+    {
+        $other = $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::OTHER_TENANT_ID)->setValueString(self::NEW_VALUE));
+        $own = $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::TENANT_ID)->setValueString(self::NEW_VALUE));
+        $datasource = $this->createTenantDatasource(self::TENANT_ID);
+
+        self::assertNull($datasource->get((int) $other->getId()));
+        self::assertSame($own, $datasource->get((int) $own->getId()));
+        self::assertSame($this->login, $datasource->get((int) $this->login->getId()));
+    }
+
+    public function testEditingAGlobalLineCreatesTheLineOfTheTenant(): void
+    {
+        $datasource = $this->createTenantDatasource(self::TENANT_ID);
+
+        self::assertTrue($datasource->save($this->login->setValueString(self::NEW_VALUE)));
+
+        self::assertSame(self::ORIGINAL_VALUE, $this->findStoredValue(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        $tenantLine = $this->repository->findOneBy(['group' => self::GROUP_PAYMENT, 'label' => self::LABEL_LOGIN, 'tenantId' => self::TENANT_ID]);
+        self::assertSame(self::NEW_VALUE, $tenantLine?->getValueString());
+    }
+
+    public function testEditingAGlobalLineWithoutTenantServiceIsSaved(): void
+    {
+        $datasource = $this->createTenantDatasource(null, false);
+
+        self::assertTrue($datasource->save($this->login->setValueString(self::NEW_VALUE)));
+
+        self::assertSame(self::NEW_VALUE, $this->findStoredValue(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
+    public function testATenantZeroIsNoTenantWhenAGlobalLineIsEdited(): void
+    {
+        $datasource = $this->createTenantDatasource(0);
+
+        self::assertTrue($datasource->save($this->login->setValueString(self::NEW_VALUE)));
+
+        self::assertSame(self::NEW_VALUE, $this->findStoredValue(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+        self::assertSame(1, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
+    public function testATenantCannotDeleteAGlobalLineNorAnotherTenantLine(): void
+    {
+        $other = $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::OTHER_TENANT_ID)->setValueString(self::NEW_VALUE));
+        $datasource = $this->createTenantDatasource(self::TENANT_ID);
+
+        try {
+            $datasource->delete((int) $this->login->getId());
+            self::fail('A global line is not deletable from a tenant.');
+        } catch (AccessDeniedException) {
+        }
+        self::assertFalse($datasource->delete((int) $other->getId()));
+
+        // the global line and the line of the other tenant are both still there
+        self::assertSame(2, $this->countStored(self::GROUP_PAYMENT, self::LABEL_LOGIN));
+    }
+
+    public function testATenantDeletesItsOwnLine(): void
+    {
+        $own = $this->saveConfig(Config::create(self::GROUP_PAYMENT, self::LABEL_LOGIN, self::TENANT_ID)->setValueString(self::NEW_VALUE));
+
+        self::assertTrue($this->createTenantDatasource(self::TENANT_ID)->delete((int) $own->getId()));
+
+        self::assertNull($this->repository->findOneBy(['group' => self::GROUP_PAYMENT, 'label' => self::LABEL_LOGIN, 'tenantId' => self::TENANT_ID]));
+    }
+
+    /**
+     * @return array<string, int|null> tenant of each listed line, by label
+     */
+    private function listTenantLines(ConfigDatasource $datasource): array
+    {
+        $lines = [];
+        foreach ($datasource->list(null) as $config) {
+            $lines[(string) $config->getLabel()] = $config->getTenantId();
+        }
+        ksort($lines);
+
+        return $lines;
+    }
+
+    private function createTenantDatasource(?int $tenantId, bool $withService = true): ConfigDatasource
+    {
+        $tenantService = null;
+        if ($withService) {
+            $tenantService = $this->createStub(TenantInterface::class);
+            $tenantService->method('getTenantId')->willReturn($tenantId);
+        }
+
+        return new ConfigDatasource(
+            $this->entityManager,
+            $this->createStub(FilterState::class),
+            $this->cacheManager,
+            new ParameterBag(['lle_config.using_tenant' => true]),
+            $this->createAccessChecker(false, []),
+            $tenantService,
+        );
+    }
+
+    private function countStored(string $group, string $label): int
+    {
+        return (int) $this->entityManager->getConnection()->fetchOne(
+            'SELECT COUNT(*) FROM ' . self::CONFIG_TABLE . ' WHERE "group" = ? AND label = ?',
+            [$group, $label],
+        );
+    }
+
     private function assertNothingWritten(Config $config, string $group, string $label): void
     {
         self::assertSame(self::ORIGINAL_VALUE, $config->getValueString());
@@ -242,10 +480,10 @@ class ConfigDatasourceAccessTest extends DoctrineTestCase
     /**
      * @return string[]
      */
-    private function listLabels(ConfigDatasource $datasource): array
+    private function listLabels(ConfigDatasource $datasource, ?DatasourceParams $params = null): array
     {
         $labels = [];
-        foreach ($datasource->list(null) as $config) {
+        foreach ($datasource->list($params) as $config) {
             $labels[] = (string) $config->getLabel();
         }
         sort($labels);

@@ -62,11 +62,11 @@ class ConfigDatasourceTest extends DoctrineTestCase
         self::assertSame('', $this->findStored('prefix')?->getValueString());
     }
 
-    public function testAnEmptyNumberIsStillIgnored(): void
+    public function testAnEmptyNumberIsRefusedAndTheValueKept(): void
     {
         $config = $this->saveConfig(Config::create(self::GROUP, self::INT_LABEL)->setValueType(ConfigInterface::INT)->setValueInt(7));
 
-        self::assertTrue($this->createDatasource()->save($config->setValueInt(null)));
+        self::assertFalse($this->createDatasource()->save($config->setValueInt(null)));
         // the entity is reloaded: a later flush() of the request must not write the empty value
         self::assertSame(7, $config->getValueInt());
         $this->entityManager->flush();
