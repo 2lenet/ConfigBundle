@@ -53,7 +53,7 @@
         "phpstan/phpstan-strict-rules": "^2.0",
         "phpunit/phpunit": "^10.0",
         "slevomat/coding-standard": "^8.0",
-        "squizlabs/php_codesniffer": "^3.5",
+        "squizlabs/php_codesniffer": "^4.0",
         "2lenet/credential-bundle": "^3.1"
     },
     "suggest": {
